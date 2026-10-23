@@ -13,5 +13,6 @@ router.post('/forecasts/refresh', c.refreshForecasts);
 router.get('/branch-anomalies', c.getBranchAnomalies);
 router.get('/food-costing', c.getFoodCosting);
 router.get('/dashboard', c.getDashboard);
+router.get('/branch-comparison', c.getBranchComparison);
 
 module.exports = router;

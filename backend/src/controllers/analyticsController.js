@@ -1,7 +1,11 @@
-const { getDashboardData, getBranchPaceStats, getFoodCostingData } = require('../models/analyticsModel');
+const {
+  getDashboardData, getBranchPaceStats, getFoodCostingData, getBranchComparison: fetchBranchComparison,
+} = require('../models/analyticsModel');
+const { manilaToday, shiftDate } = require('../utils/dates');
 const { getAllBranches, getBranchById } = require('../models/branchModel');
 const { evaluatePace, MIN_BASELINE } = require('../utils/anomaly');
 const analytics = require('../services/analyticsService');
+
 
 // Reads ?branchId= (missing or "all" = every active branch). Sends the error response itself.
 async function resolveBranchScope(req, res) {
@@ -35,11 +39,23 @@ async function getProcurement(req, res, next) {
   } catch (err) { next(err); }
 }
 
-  async function getAllocation(req, res, next) {
-    try {
-      res.json(await analytics.getAllocation());
-    } catch (err) { next(err); }
-  }
+const COMPARE_PERIODS = { today: 1, '7d': 7, '30d': 30 };
+
+// GET /api/analytics/branch-comparison?period=today|7d|30d
+async function getBranchComparison(req, res, next) {
+  try {
+    const period = Object.hasOwn(COMPARE_PERIODS, req.query.period) ? req.query.period : '7d';
+    const to = manilaToday();
+    const from = shiftDate(to, -(COMPARE_PERIODS[period] - 1));
+    res.json({ period, from, to, branches: await fetchBranchComparison(from, to) });
+  } catch (err) { next(err); }
+}
+
+async function getAllocation(req, res, next) {
+  try {
+    res.json(await analytics.getAllocation());
+  } catch (err) { next(err); }
+}
 
 async function refreshForecasts(req, res, next) {
   try {
@@ -134,5 +150,5 @@ async function getDashboard(req, res, next) {
 }
 
 module.exports = {
-  getTrends, getProcurement, refreshForecasts, getBranchAnomalies, getFoodCosting, getDashboard, getAllocation
+  getTrends, getProcurement, refreshForecasts, getBranchAnomalies, getFoodCosting, getDashboard, getAllocation, getBranchComparison
 };

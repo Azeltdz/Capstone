@@ -5,7 +5,7 @@ import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Titl
 import { BarChart3, Trophy, Lightbulb, Clock, RefreshCw, X, TrendingDown} from "lucide-react";
 import { format } from "date-fns";
 import StatCard from "../../components/StatCard";
-import { useDashboard, useTrends } from "../../hooks/useAnalytics";
+import { useDashboard, useTrends, useBranchComparison } from "../../hooks/useAnalytics";
 import { formatPeso, formatPesoWhole } from "../../utils/format";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
@@ -52,6 +52,18 @@ const responsiveBase = {
   resizeDelay: 200,
   animation: false,
 };
+
+const COMPARE_ROWS = [
+  { key: "sales", label: "Sales", lead: (b) => b.sales, format: (b) => formatPeso(b.sales) },
+  { key: "orders", label: "Paid orders", lead: (b) => b.orders, format: (b) => b.orders },
+  { key: "avg", label: "Average order", lead: (b) => b.avg_order_value, format: (b) => formatPeso(b.avg_order_value) },
+  { key: "mix", label: "Dine-in / Take-out / Delivery", format: (b) => `${b.dine_in} / ${b.take_out} / ${b.delivery}` },
+  { key: "top", label: "Best seller", format: (b) => (b.top_item ? `${b.top_item.name} (${b.top_item.quantity})` : "—") },
+  { key: "vat", label: "VAT collected", format: (b) => formatPeso(b.vat_amount) },
+  { key: "pwd", label: "PWD discounts", format: (b) => formatPeso(b.pwd_discount) },
+  { key: "unpaid", label: "Unpaid bills", format: (b) => (b.unpaid_bills ? `${b.unpaid_bills} · ${formatPeso(b.unpaid_amount)}` : "None") },
+  { key: "low", label: "Low-stock ingredients", format: (b) => b.low_stock_count },
+];
 
 function changeVsYesterday(current, previous) {
   if (previous === 0) return { change: "No data at this time yesterday", changeType: "muted" };
@@ -107,6 +119,7 @@ function DashboardSkeleton() {
 export default function DashboardView() {
   const { data, error, isLoading, isFetching, refetch, dataUpdatedAt } = useDashboard();
   const [selectedId, setSelectedId] = useState(null);
+  const [cmpPeriod, setCmpPeriod] = useState("7d");
 
   const branches = useMemo(() => data?.branches ?? [], [data]);
 
@@ -114,6 +127,7 @@ export default function DashboardView() {
   const activeId = branches.some((b) => b.branch_id === selectedId) ? selectedId : null;
   const selectedBranch = branches.find((b) => b.branch_id === activeId) ?? null;
   const trends = useTrends(activeId);
+  const comparison = useBranchComparison(cmpPeriod);
 
   const toggleBranch = useCallback(
     (id) => setSelectedId((prev) => (prev === id ? null : id)),
@@ -307,6 +321,17 @@ export default function DashboardView() {
   const reorders = notices.filter((n) => n.kind === "reorder").length;
   const flagCount = pacePlaces + reorders;
   const lowStockNames = summarizeNames(lowStock.map((r) => r.ingredient_name));
+
+  const cmp = comparison.data?.branches ?? [];
+  let cmpGap = null;
+  if (cmp.length === 2) {
+    const [first, second] = [...cmp].sort((a, b) => b.sales - a.sales);
+    if (first.sales === second.sales) cmpGap = "Both branches have the same sales.";
+    else {
+      const pct = second.sales > 0 ? ` (${Math.round(((first.sales - second.sales) / second.sales) * 100)}% more than ${second.branch_name})` : "";
+      cmpGap = `${first.branch_name} leads by ${formatPeso(first.sales - second.sales)}${pct}.`;
+    }
+  }
 
   return (
     <>
@@ -527,6 +552,61 @@ export default function DashboardView() {
               : "No recent forecast yet. Open Analytics to generate one."}
           </p>
         </div>
+      </div>
+      <div className="panel panel-modern" style={{ marginTop: "1rem" }}>
+        <div className="panel-header-row">
+          <h3 className="panel-title">Branch Comparison</h3>
+          <select
+            className="select-input select-sm"
+            value={cmpPeriod}
+            onChange={(e) => setCmpPeriod(e.target.value)}
+            aria-label="Comparison period"
+          >
+            <option value="today">Today</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+          </select>
+        </div>
+        {comparison.isLoading && <p className="loading-text">Loading comparison…</p>}
+        {comparison.error && !comparison.data && (
+          <p className="error-text">Couldn't load the comparison. {comparison.error.message}</p>
+        )}
+        {cmpGap && <p className="panel-sub">{cmpGap}</p>}
+        {cmp.length > 0 && (
+          <div className="table-wrap" style={{ opacity: comparison.isFetching && !comparison.isLoading ? 0.6 : 1 }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Measure</th>
+                  {cmp.map((b) => <th key={b.branch_id}>{b.branch_name}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARE_ROWS.map((row) => {
+                  const values = row.lead ? cmp.map(row.lead) : [];
+                  const best = Math.max(...values);
+                  const tied = values.length > 0 && values.every((v) => v === values[0]);
+                  return (
+                    <tr key={row.key}>
+                      <td>{row.label}</td>
+                      {cmp.map((b) => {
+                        const isLeader = row.lead && !tied && best > 0 && row.lead(b) === best;
+                        return (
+                          <td key={b.branch_id} className={isLeader ? "cell-strong" : undefined}>
+                            {row.format(b)}{isLeader ? " ▲" : ""}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="panel-sub">
+          Paid orders only. ▲ marks the higher figure. Period: {comparison.data ? `${comparison.data.from} to ${comparison.data.to}` : "…"}.
+        </p>
       </div>
     </>
   );

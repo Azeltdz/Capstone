@@ -11,6 +11,7 @@ import {
   useDeleteInventoryItem,
 } from "../../hooks/useInventory";
 import { useSettings } from "../../hooks/useSettings";
+import { useAllocation } from "../../hooks/useAnalytics";
 import StockModal from "./inventory/StockModal";
 import MovementsModal from "./inventory/MovementsModal";
 import { UNIT_OPTIONS } from "../../constants/units";
@@ -41,6 +42,18 @@ export default function InventoryView() {
   const [saving, setSaving] = useState(false);
   
   const { data: settings } = useSettings();
+
+  const { data: allocation } = useAllocation();
+  const usageByStock = useMemo(
+    () => new Map((allocation?.usage ?? []).map((u) => [`${u.branch_id}:${u.ingredient_id}`, u])),
+    [allocation]
+  );
+  function coverCell(item) {
+    const u = usageByStock.get(`${item.branch_id}:${item.ingredient_id}`);
+    if (!u) return <span className="modal-muted">—</span>;
+    if (u.days_of_cover == null) return <span className="modal-muted">{u.status === "idle" ? "Not used" : "—"}</span>;
+    return <span className={u.status === "low" ? "orange-text" : ""}>{u.days_of_cover} days</span>;
+  }
 
 
   const filteredItems = useMemo(() => {
@@ -156,7 +169,7 @@ export default function InventoryView() {
   const branchLabel =
     branch === "all" ? "All Branches" : branches.find((b) => String(b.branch_id) === branch)?.branch_name || "…";
   const showBranchCol = branch === "all";
-  const colCount = showBranchCol ? 9 : 8;
+  const colCount = showBranchCol ? 10 : 9;
 
   const previewLowStock = lowStock.slice(0, MAX_VISIBLE_ALERTS);
   const hiddenLowStock = lowStock.length - previewLowStock.length;
@@ -227,6 +240,7 @@ export default function InventoryView() {
               <th>Reorder Lvl</th>
               <th>Stock Bar</th>
               <th>Status</th>
+              <th>Days of Cover</th>
               <th>Last Updated</th>
               <th>Actions</th>
             </tr>
@@ -269,6 +283,7 @@ export default function InventoryView() {
                       {item.status === "Low" ? "⚠ Low" : "Good"}
                     </span>
                   </td>
+                  <td>{coverCell(item)}</td>
                   <td>{format(new Date(item.last_updated), "MMM d, h:mm a")}</td>
                   <td>
                     <button className="btn btn-green btn-sm" onClick={() => setStockTarget({ item, type: "restock" })}>Stock</button>{" "}

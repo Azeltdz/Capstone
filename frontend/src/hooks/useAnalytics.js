@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  getDashboard, getTrends, getProcurement, getBranchAnomalies, refreshForecasts, getAllocation,
+  getDashboard, getTrends, getProcurement, getBranchAnomalies, refreshForecasts, getAllocation, getBranchComparison
 } from "../api/analytics";
 
 export function useDashboard() {
@@ -51,5 +51,14 @@ export function useAllocation() {
     queryKey: ["analytics", "allocation"],
     queryFn: getAllocation,
     staleTime: 60 * 1000,
+  });
+}
+
+export function useBranchComparison(period) {
+  return useQuery({
+    queryKey: ["analytics", "branch-comparison", period],
+    queryFn: () => getBranchComparison(period),
+    staleTime: 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }

@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-const cookieParser = require('cookie-parser');
+// const cookieParser = require('cookie-parser');
 
 const authRoutes = require('./src/routes/authRoutes');
 const branchRoutes = require('./src/routes/branchRoutes');
@@ -22,21 +22,35 @@ const transferRoutes = require('./src/routes/transferRoutes');
 
 const config = require('./src/config/config');
 const { notFound, errorHandler } = require('./src/middleware/errorHandler');
-const app = express();
+const pool = require('./src/config/db');
 const path = require('path');
+
+const app = express();
+
+app.set('trust proxy', 1);
 
 // Middlewares
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({ origin: config.clientUrl, credentials: true }));
+// app.use(cors({ origin: config.clientUrl, credentials: true }));
+app.use(cors({ origin: config.clientUrl.split(',').map((o) => o.trim()).filter(Boolean) }));
 
 app.use(express.json());
-app.use(cookieParser());
+// app.use(cookieParser());
 
 app.use(morgan('dev'));
 
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({ message: "Hello!", status: 'ok' });
+});
+
+app.get('/api/health', async (req, res) => { // add before your routers
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+  }
 });
 
 // Other endpoints

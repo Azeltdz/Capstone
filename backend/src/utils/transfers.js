@@ -1,5 +1,6 @@
 const round2 = (n) => Math.round(n * 100) / 100;
 const floor2 = (n) => Math.floor(n * 100 + 1e-9) / 100;
+const MIN_TRANSFER_DAYS = 0.5;
 
 function computeAllocation({ branches, branchItemAverages, bomRows, stockRows, horizonDays }) {
   const nameById = new Map(branches.map((b) => [b.branch_id, b.branch_name]));
@@ -59,7 +60,7 @@ function computeAllocation({ branches, branchItemAverages, bomRows, stockRows, h
         if (to.short <= 0) break;
         if (from.branch_id === to.branch_id || from.spare <= 0) continue;
         const qty = floor2(Math.min(from.spare, to.short));
-        if (qty <= 0) continue;
+        if (qty <= 0 || qty < to.daily * MIN_TRANSFER_DAYS) continue;
         from.spare -= qty;
         to.short -= qty;
         transfers.push({

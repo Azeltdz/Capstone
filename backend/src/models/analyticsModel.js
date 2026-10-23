@@ -228,6 +228,77 @@ async function getUnpaidReceivables() {
   return rows.map((r) => ({ branch_id: r.branch_id, bills: Number(r.bills), amount: Number(r.amount) }));
 }
 
+// Side-by-side numbers for each active branch over a date range (Manila days, inclusive).
+async function getBranchComparison(from, to) {
+  const { rows } = await pool.query(
+    `
+    WITH win AS (
+      SELECT (($1::date)::timestamp AT TIME ZONE '${TZ}') AS from_ts,
+              (($2::date + 1)::timestamp AT TIME ZONE '${TZ}') AS to_ts
+    ),
+    paid AS (
+      SELECT t.* FROM transactions t, win
+      WHERE t.status = 'paid' AND t.transaction_at >= win.from_ts AND t.transaction_at < win.to_ts
+    ),
+    agg AS (
+      SELECT branch_id,
+              COUNT(*) AS orders,
+              COALESCE(SUM(total_amount), 0) AS sales,
+              COALESCE(SUM(vat_amount), 0) AS vat_amount,
+              COALESCE(SUM(pwd_discount), 0) AS pwd_discount,
+              COUNT(*) FILTER (WHERE order_type = 'dine-in') AS dine_in,
+              COUNT(*) FILTER (WHERE order_type = 'take-out') AS take_out,
+              COUNT(*) FILTER (WHERE order_type = 'delivery') AS delivery
+      FROM paid GROUP BY branch_id
+    ),
+    top AS (
+      SELECT DISTINCT ON (p.branch_id) p.branch_id, mi.item_name, SUM(ti.quantity) AS qty
+      FROM paid p
+      JOIN transaction_items ti ON ti.transaction_id = p.transaction_id
+      JOIN menu_items mi ON mi.item_id = ti.item_id
+      GROUP BY p.branch_id, mi.item_id, mi.item_name
+      ORDER BY p.branch_id, SUM(ti.quantity) DESC, mi.item_name
+    ),
+    open_bills AS (
+      SELECT branch_id, COUNT(*) AS bills, COALESCE(SUM(total_amount), 0) AS amount
+      FROM transactions WHERE status = 'unpaid' GROUP BY branch_id
+    ),
+    low AS (
+      SELECT branch_id, COUNT(*) AS n FROM inventory WHERE quantity_on_hand <= reorder_threshold GROUP BY branch_id
+    )
+    SELECT b.branch_id, b.branch_name,
+            COALESCE(a.orders, 0) AS orders, COALESCE(a.sales, 0) AS sales,
+            COALESCE(a.vat_amount, 0) AS vat_amount, COALESCE(a.pwd_discount, 0) AS pwd_discount,
+            COALESCE(a.dine_in, 0) AS dine_in, COALESCE(a.take_out, 0) AS take_out, COALESCE(a.delivery, 0) AS delivery,
+            top.item_name AS top_item, top.qty AS top_item_qty,
+            COALESCE(o.bills, 0) AS unpaid_bills, COALESCE(o.amount, 0) AS unpaid_amount,
+            COALESCE(l.n, 0) AS low_stock_count
+    FROM branches b
+    LEFT JOIN agg a ON a.branch_id = b.branch_id
+    LEFT JOIN top ON top.branch_id = b.branch_id
+    LEFT JOIN open_bills o ON o.branch_id = b.branch_id
+    LEFT JOIN low l ON l.branch_id = b.branch_id
+    WHERE b.is_active = true
+    ORDER BY b.branch_name ASC
+    `,
+    [from, to]
+  );
+  const round2 = (n) => Math.round(Number(n) * 100) / 100;
+  return rows.map((r) => {
+    const orders = Number(r.orders);
+    const sales = round2(r.sales);
+    return {
+      branch_id: r.branch_id, branch_name: r.branch_name,
+      sales, orders, avg_order_value: orders ? round2(sales / orders) : 0,
+      dine_in: Number(r.dine_in), take_out: Number(r.take_out), delivery: Number(r.delivery),
+      vat_amount: round2(r.vat_amount), pwd_discount: round2(r.pwd_discount),
+      top_item: r.top_item ? { name: r.top_item, quantity: Number(r.top_item_qty) } : null,
+      unpaid_bills: Number(r.unpaid_bills), unpaid_amount: round2(r.unpaid_amount),
+      low_stock_count: Number(r.low_stock_count),
+    };
+  });
+}
+
 async function getDashboardData(windowDays) {
   const [branches, pace, topItems, lowStock, forecasts, unpaid] = await Promise.all([
     getBranchDashboardStats(),
@@ -243,6 +314,6 @@ async function getDashboardData(windowDays) {
 module.exports = {
   getDailyItemSales, getFirstSaleDays, getActiveItems, getBomRows, getStockRows, upsertForecast,
   getBranchDashboardStats, getBranchPaceStats, getTopItemsToday, getLowStockActiveBranches,
-  getLatestForecasts, getDashboardData,
+  getLatestForecasts, getDashboardData, getBranchComparison,
   getFoodCostingData,
 };
