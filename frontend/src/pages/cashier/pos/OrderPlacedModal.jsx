@@ -1,3 +1,4 @@
+import { CircleCheck } from "lucide-react";
 import { useModal } from "../../../hooks/useModal";
 import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
 import StatusBadge from "../../../components/StatusBadge";
@@ -14,15 +15,15 @@ export default function OrderPlacedModal({ order, onClose }) {
   return (
     <div className="modal-backdrop">
       <div className="modal-card placed-modal" role="dialog" aria-modal="true" aria-labelledby="placed-title">
-        <div className="placed-check" aria-hidden="true">✓</div>
-        <h3 className="modal-title" id="placed-title">{unpaid ? "Order placed · unpaid" : "Paid · order placed"}</h3>
-        <p className="modal-subtitle">
+        <span className="placed-check" aria-hidden="true"><CircleCheck size={32} /></span>
+        <h3 className="modal-title" id="placed-title">{unpaid ? "Order Placed · Unpaid" : "Paid · Order Placed"}</h3>
+        <p className="placed-sub">
           {formatOrderNumber(order.transaction_id)} · {ORDER_TYPE_LABELS[order.order_type] ?? order.order_type}{where}
         </p>
-        <p>
-          <StatusBadge kind="payment" value={order.payment_status} />{" "}
+        <div className="placed-badges">
+          <StatusBadge kind="payment" value={order.payment_status} />
           <StatusBadge kind="order" value={order.order_status} />
-        </p>
+        </div>
 
         <dl className="placed-figures">
           <div><dt>{unpaid ? "Amount due" : "Total"}</dt><dd>{formatPeso(total)}</dd></div>
@@ -30,7 +31,11 @@ export default function OrderPlacedModal({ order, onClose }) {
           {change !== null && <div className="placed-change"><dt>Change</dt><dd>{formatPeso(change)}</dd></div>}
         </dl>
 
-        {unpaid && <p className="pay-hint">Settle this bill from {order.table_number ? "the Tables screen" : "the Orders screen"} when the customer pays.</p>}
+        {unpaid && (
+          <p className="notice notice--info">
+            Settle this bill from {order.table_number ? "the Tables screen" : "the Orders screen"} when the customer pays.
+          </p>
+        )}
 
         <div className="confirm-actions">
           <PrintReceiptButton orderId={order.transaction_id} />

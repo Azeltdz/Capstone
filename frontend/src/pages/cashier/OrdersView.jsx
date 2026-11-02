@@ -2,56 +2,43 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import toast from "react-hot-toast";
+import { Bike, ClipboardList, FilterX, Search, ShoppingBag, UtensilsCrossed, Users, X } from "lucide-react";
 import { useOrders, useOrder } from "../../hooks/useOrders";
 import { useSettleOrder } from "../../hooks/useOrderActions";
 import StatusBadge from "../../components/StatusBadge";
 import { useDebounce } from "../../hooks/useDebounce";
 import PrintReceiptButton from "../../components/receipt/PrintReceiptButton";
-import { manilaToday, paymentLabel } from "../../utils/format";
+import { formatOrderNumber, formatPeso, initialsOf, manilaToday, paymentLabel } from "../../utils/format";
 import { PAYMENT_METHOD_OPTIONS } from "../../utils/orderStatus";
 import Pagination from "../../components/Pagination";
 
+const TYPE_META = {
+  "dine-in": { Icon: UtensilsCrossed, label: "Dine-in" },
+  "take-out": { Icon: ShoppingBag, label: "Take-out" },
+  delivery: { Icon: Bike, label: "Delivery" },
+};
+
 const TYPE_OPTIONS = [
-  { value: "all", label: "All Types" },
+  { value: "all", label: "All types" },
   { value: "dine-in", label: "Dine-in" },
   { value: "take-out", label: "Take-out" },
   { value: "delivery", label: "Delivery" },
 ];
 
 const PAYMENT_OPTIONS = [
-  { value: "all", label: "All Payments" },
+  { value: "all", label: "All payments" },
   { value: "cash", label: "Cash" },
   { value: "gcash", label: "GCash" },
 ];
 
 const STATUS_OPTIONS = [
-  { value: "all", label: "Paid & Unpaid" },
-  { value: "paid", label: "Paid" },
+  { value: "all", label: "All orders" },
   { value: "unpaid", label: "Unpaid" },
+  { value: "paid", label: "Paid" },
 ];
 
-function badgeClassForType(type) {
-  if (type === "dine-in") return "badge-dinein";
-  if (type === "take-out") return "badge-takeout";
-  if (type === "delivery") return "badge-delivery";
-  return "";
-}
-
-function typeLabel(type) {
-  return TYPE_OPTIONS.find((t) => t.value === type)?.label || type;
-}
-
-function formatPeso(amount) {
-  return "₱" + Number(amount).toFixed(2);
-}
-
-function initialsFor(name = "") {
-  return name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
-}
-
-function guestsLabel(count) {
-  return `${count} ${count === 1 ? "guest" : "guests"}`;
-}
+const typeLabel = (type) => TYPE_META[type]?.label || type;
+const guestsLabel = (count) => `${count} ${count === 1 ? "guest" : "guests"}`;
 
 function orderLabelFor(order) {
   const base =
@@ -59,6 +46,23 @@ function orderLabelFor(order) {
       ? `Dine-in · Table ${order.table_number}`
       : typeLabel(order.order_type);
   return order.guest_count ? `${base} · ${guestsLabel(order.guest_count)}` : base;
+}
+
+function dayLabel(date) {
+  const d = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "Selected date";
+  return `${date === manilaToday() ? "Today · " : ""}${format(d, "EEEE, MMMM d, yyyy")}`;
+}
+
+function OrderTypeChip({ type }) {
+  const meta = TYPE_META[type];
+  if (!meta) return <span className="order-type">{type}</span>;
+  const { Icon, label } = meta;
+  return (
+    <span className={`order-type order-type--${type}`}>
+      <Icon size={14} aria-hidden="true" /> {label}
+    </span>
+  );
 }
 
 function SettleBox({ order }) {
@@ -77,15 +81,19 @@ function SettleBox({ order }) {
   }
 
   return (
-    <div className="pay-panel" style={{ margin: "0.75rem 0" }}>
-      <span className="form-label">Settle payment · {formatPeso(order.total_amount)}</span>
-      <div className="payment-row">
+    <div className="pay-panel">
+      <div className="pay-total">
+        <span>Amount due</span>
+        <strong>{formatPeso(order.total_amount)}</strong>
+      </div>
+      <div className="pay-methods" role="radiogroup" aria-label="Payment method">
         {PAYMENT_METHOD_OPTIONS.map(({ value, label }) => (
           <button
             key={value}
             type="button"
-            className={`payment-btn ${method === value ? "selected" : ""}`}
-            aria-pressed={method === value}
+            role="radio"
+            aria-checked={method === value}
+            className="pay-method"
             onClick={() => setMethod(value)}
             disabled={settle.isPending}
           >
@@ -93,8 +101,8 @@ function SettleBox({ order }) {
           </button>
         ))}
       </div>
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <button type="button" className="btn btn-navy" onClick={confirm} disabled={!method || settle.isPending}>
+      {error && <p className="notice notice--error" role="alert">{error}</p>}
+      <button type="button" className="btn-solid pay-panel__submit" onClick={confirm} disabled={!method || settle.isPending}>
         {settle.isPending ? "Saving…" : "Confirm payment"}
       </button>
     </div>
@@ -119,10 +127,12 @@ function OrderDetailsModal({ orderId, onClose }) {
     };
   }, [onClose]);
 
+  const unpaid = order?.payment_status === "unpaid";
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className="modal-card"
+        className="modal-card table-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="order-modal-title"
@@ -130,105 +140,105 @@ function OrderDetailsModal({ orderId, onClose }) {
       >
         <div className="modal-header">
           <div>
-            <h3 className="modal-title" id="order-modal-title">Order Details</h3>
-            <span className="modal-subtitle">#TXN-{String(orderId).padStart(4, "0")}</span>
+            <h3 className="modal-title" id="order-modal-title">Order details</h3>
+            <p className="modal-subtitle"><span>{formatOrderNumber(orderId)}</span></p>
           </div>
-          <button ref={closeBtnRef} className="modal-close" onClick={onClose} aria-label="Close order details">
-            ✕
+          <button ref={closeBtnRef} type="button" className="modal-close" onClick={onClose} aria-label="Close order details">
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        {isLoading && <p className="loading-text">Loading order…</p>}
-        {error && <p className="error-text">Couldn't load order. {error.message}</p>}
+        <div className="table-modal__body">
+          {isLoading && <p className="loading-text">Loading order…</p>}
+          {error && <p className="error-text">Couldn't load order. {error.message}</p>}
 
-        {order && (
-          <>
-            <div className="modal-customer">
-              <span className="order-card-avatar">
-                {order.customer_name ? initialsFor(order.customer_name) : "—"}
-              </span>
-              <div className="order-card-identity">
-                <span className="order-card-customer">{order.customer_name || "No customer name"}</span>
-                <span className="order-card-label">{orderLabelFor(order)}</span>
+          {order && (
+            <>
+              <div className="table-modal__badges">
+                <StatusBadge kind="payment" value={order.payment_status} />
+                <StatusBadge kind="order" value={order.order_status} />
+                <OrderTypeChip type={order.order_type} />
               </div>
-            </div>
 
-            <dl className="modal-grid">
-              <div>
-                <dt>Order type</dt>
-                <dd><span className={`badge ${badgeClassForType(order.order_type)}`}>{typeLabel(order.order_type)}</span></dd>
-              </div>
-              <div>
-                <dt>Payment</dt>
-                <dd>{order.payment_status === "unpaid" ? "Not paid yet" : paymentLabel(order.payment_method)}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>
-                  <StatusBadge kind="payment" value={order.payment_status} />{" "}
-                  <StatusBadge kind="order" value={order.order_status} />
-                </dd>
-              </div>
-              {order.table_number && (
+              <div className="order-who">
+                <span className="order-who__avatar" aria-hidden="true">
+                  {order.customer_name ? initialsOf(order.customer_name) : <Users size={18} />}
+                </span>
                 <div>
-                  <dt>Table</dt>
-                  <dd>Table {order.table_number}</dd>
+                  <span className="order-who__name">{order.customer_name || "No customer name"}</span>
+                  <span className="order-who__label">{orderLabelFor(order)}</span>
                 </div>
-              )}
-              {order.guest_count && (
+              </div>
+
+              <dl className="order-facts">
                 <div>
-                  <dt>Guests</dt>
-                  <dd>{guestsLabel(order.guest_count)}</dd>
+                  <dt>Payment</dt>
+                  <dd>{unpaid ? "Not paid yet" : paymentLabel(order.payment_method)}</dd>
                 </div>
-              )}
-              <div>
-                <dt>Cashier</dt>
-                <dd>{order.cashier_name}</dd>
-              </div>
-              <div>
-                <dt>Date &amp; time</dt>
-                <dd>{format(new Date(order.transaction_at), "MMMM d, yyyy h:mm a")}</dd>
-              </div>
-            </dl>
-
-            <div className="modal-items">
-              <div className="modal-items-head">
-                <span>Item</span>
-                <span>Qty</span>
-              </div>
-              {order.items.map((it) => (
-                <div className="modal-items-row" key={it.tx_item_id}>
-                  <span>
-                    {it.item_name}
-                    {it.note && <em className="receipt-item-note">Note: {it.note}</em>}
-                  </span>
-                  <span>x{it.quantity}</span>
+                <div>
+                  <dt>Cashier</dt>
+                  <dd>{order.cashier_name}</dd>
                 </div>
-              ))}
-            </div>
-
-            {Number(order.pwd_discount) > 0 && (
-              <dl className="modal-grid">
-                <div><dt>PWD</dt><dd>{order.pwd_name} · ID {order.pwd_id_number}</dd></div>
-                <div><dt>PWD discount (20%)</dt><dd>-{formatPeso(order.pwd_discount)}</dd></div>
+                <div>
+                  <dt>Date and time</dt>
+                  <dd>{format(new Date(order.transaction_at), "MMM d, yyyy · h:mm a")}</dd>
+                </div>
+                {order.table_number && (
+                  <div>
+                    <dt>Table</dt>
+                    <dd>Table {order.table_number}</dd>
+                  </div>
+                )}
               </dl>
-            )}
 
-            <div className="modal-total">
-              <span>{order.items.reduce((sum, i) => sum + i.quantity, 0)} Items · Total</span>
-              <span>{formatPeso(order.total_amount)}</span>
-            </div>
-            {order.vat_amount != null && (
-              <p className="order-hint">VAT 12% included: {formatPeso(order.vat_amount)}</p>
-            )}
+              <ul className="table-modal__items">
+                {order.items.map((it) => (
+                  <li className="table-modal__item" key={it.tx_item_id}>
+                    <span>
+                      <span className="table-modal__name">
+                        <span className="table-modal__qty">{it.quantity}×</span> {it.item_name}
+                      </span>
+                      {it.pwd_applied && <em className="table-modal__tag">PWD</em>}
+                      {it.note && <em className="table-modal__note">Note: {it.note}</em>}
+                    </span>
+                    <span className="table-modal__amount">{formatPeso(it.subtotal)}</span>
+                  </li>
+                ))}
+              </ul>
 
-            {order.payment_status === "unpaid" && <SettleBox order={order} />}
-          </>
-        )}
+              <div className="table-modal__totals">
+                {Number(order.pwd_discount) > 0 && (
+                  <p className="table-modal__line">
+                    <span>
+                      PWD discount (20%)
+                      {order.pwd_name ? ` · ${order.pwd_name}` : ""}
+                      {order.pwd_id_number ? ` · ID ${order.pwd_id_number}` : ""}
+                    </span>
+                    <span>−{formatPeso(order.pwd_discount)}</span>
+                  </p>
+                )}
+                {order.vat_amount != null && (
+                  <p className="table-modal__line">
+                    <span>VAT 12% included</span>
+                    <span>{formatPeso(order.vat_amount)}</span>
+                  </p>
+                )}
+                <p className="table-modal__total">
+                  <span>{order.items.reduce((sum, i) => sum + i.quantity, 0)} items · {unpaid ? "Amount due" : "Total"}</span>
+                  <span>{formatPeso(order.total_amount)}</span>
+                </p>
+              </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
-          <PrintReceiptButton orderId={orderId} copy />
-          <button className="modal-done" onClick={onClose}>Close</button>
+              {unpaid && <SettleBox order={order} />}
+            </>
+          )}
+        </div>
+
+        <div className="table-modal__foot">
+          <div className="table-modal__foot-start">
+            <PrintReceiptButton orderId={orderId} copy />
+          </div>
+          <button type="button" className="btn-outline" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>
@@ -261,7 +271,7 @@ export default function OrdersView() {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const closeModal = useCallback(() => setSelectedOrderId(null), []);
 
-    const searching = search.trim().length > 0;
+  const searching = search.trim().length > 0;
 
   const { data: orders, isLoading, error } = useOrders({
     order_type: activeType === "all" ? undefined : activeType,
@@ -272,9 +282,7 @@ export default function OrdersView() {
   const filteredOrders = useMemo(() => {
     if (!orders) return [];
     return orders.filter(
-      (o) =>
-        (activePayment === "all" || o.payment_method === activePayment) &&
-        matchesSearch(o, search)
+      (o) => (activePayment === "all" || o.payment_method === activePayment) && matchesSearch(o, search)
     );
   }, [orders, activePayment, search]);
 
@@ -290,111 +298,189 @@ export default function OrdersView() {
     [filteredOrders, safePage, pageSize]
   );
 
+  const hasFilters =
+    activeType !== "all" ||
+    activePayment !== "all" ||
+    activeStatus !== "all" ||
+    searchInput.trim() !== "" ||
+    date !== manilaToday();
+
+  function clearFilters() {
+    setActiveType("all");
+    setActivePayment("all");
+    setActiveStatus("all");
+    setSearchInput("");
+    setDate(manilaToday());
+  }
+
+  const scope = searching
+    ? "Searching all dates"
+    : activeStatus === "unpaid"
+      ? "All unpaid orders, any date"
+      : dayLabel(date);
+  const ready = !isLoading && !error;
+
   return (
-    <>
-      <div className="orders-header">
-        <h2 className="orders-title">Orders</h2>
+    <div className="orders-page">
+      <div className="orders-head">
+        <div>
+          <h2 className="orders-head__title">Orders</h2>
+          <p className="orders-head__sub">
+            {scope}
+            {ready && ` · ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`}
+          </p>
+        </div>
 
-        <div className="orders-header-controls">
-          <input
-            type="date"
-            className="date-select"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            aria-label="Filter by date"
-            disabled={activeStatus === "unpaid"}
-          />
-
-          <select className="type-select" value={activeType} onChange={(e) => setActiveType(e.target.value)} aria-label="Filter by order type">
-            {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
-
-          <select className="type-select" value={activeStatus} onChange={(e) => setActiveStatus(e.target.value)} aria-label="Filter by payment status">
-            {STATUS_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
-
-          <select className="type-select" value={activePayment} onChange={(e) => setActivePayment(e.target.value)} aria-label="Filter by payment method">
-            {PAYMENT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
-
-          <input
-            type="text"
-            className="search-input"
-            placeholder="🔍 Search customer name..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
+        <div className="orders-tabs" role="radiogroup" aria-label="Payment status">
+          {STATUS_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              role="radio"
+              aria-checked={activeStatus === opt.value}
+              className="orders-tabs__tab"
+              onClick={() => setActiveStatus(opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {isLoading && <p className="loading-text">Loading orders…</p>}
-      {error && <p className="error-text">Couldn't load orders. {error.message}</p>}
-      {!isLoading && !error && filteredOrders.length === 0 && (
-        <p className="loading-text">No orders match your filters.</p>
+      <div className="orders-filters">
+        <div className="pos-search" role="search">
+          <Search className="pos-search__icon" size={18} aria-hidden="true" />
+          <input
+            className="pos-search__input"
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search customer, table or order #"
+            aria-label="Search orders"
+            autoComplete="on"
+            enterKeyHint="search"
+          />
+          {searchInput && (
+            <button type="button" className="pos-search__clear" onClick={() => setSearchInput("")} aria-label="Clear search">
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <input
+          type="date"
+          className="orders-date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          aria-label="Filter by date"
+          disabled={activeStatus === "unpaid"}
+        />
+
+        <select className="orders-select" value={activeType} onChange={(e) => setActiveType(e.target.value)} aria-label="Filter by order type">
+          {TYPE_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+        </select>
+
+        <select className="orders-select" value={activePayment} onChange={(e) => setActivePayment(e.target.value)} aria-label="Filter by payment method">
+          {PAYMENT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+        </select>
+
+        {hasFilters && (
+          <button type="button" className="orders-clear" onClick={clearFilters}>
+            <FilterX size={16} aria-hidden="true" /> Clear filters
+          </button>
+        )}
+      </div>
+
+      {isLoading && (
+        <div className="orders-skeleton" aria-busy="true" aria-label="Loading orders">
+          {Array.from({ length: 6 }, (_, i) => <div className="orders-skeleton__row" key={i} />)}
+        </div>
       )}
 
-      {!isLoading && !error && filteredOrders.length > 0 && (
-        <>
-        <div className="orders-table-wrap">
-          <table className="orders-table">
-            <thead>
-              <tr>
-                <th scope="col">Order #</th>
-                <th scope="col">Date &amp; time</th>
-                <th scope="col">Customer</th>
-                <th scope="col">Type</th>
-                <th scope="col">Payment</th>
-                <th scope="col" className="num">Total</th>
-                <th scope="col"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageOrders.map((order) => (
-                <tr
-                  key={order.transaction_id}
-                  className={order.payment_status === "unpaid" ? "row-unpaid" : undefined}
-                >
-                  <td data-label="Order #" className="mono">#TXN-{String(order.transaction_id).padStart(4, "0")}</td>
-                  <td data-label="Date & time">{format(new Date(order.transaction_at), "MMM d, yyyy h:mm a")}</td>
-                  <td data-label="Customer">
-                    <span className="cell-main">{order.customer_name || "No customer name"}</span>
-                    <span className="cell-sub">{orderLabelFor(order)}</span>
-                  </td>
-                  <td data-label="Type">
-                    <span className={`badge ${badgeClassForType(order.order_type)}`}>{typeLabel(order.order_type)}</span>
-                  </td>
-                  <td data-label="Payment">
-                    <StatusBadge kind="payment" value={order.payment_status} />
-                    <span className="cell-sub">{order.payment_method ? paymentLabel(order.payment_method) : "Pay later"}</span>
-                  </td>
-                  <td data-label="Total" className="num">{formatPeso(order.total_amount)}</td>
-                  <td className="actions">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => setSelectedOrderId(order.transaction_id)}
-                      aria-label={`View order ${order.transaction_id}`}
-                    >
-                      {order.payment_status === "unpaid" ? "Settle" : "View"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {error && <p className="error-text">Couldn't load orders. {error.message}</p>}
+
+      {ready && filteredOrders.length === 0 && (
+        <div className="orders-empty">
+          <ClipboardList size={32} aria-hidden="true" />
+          <p className="orders-empty__title">No orders found</p>
+          <p>{hasFilters ? "Nothing matches these filters." : "No orders have been placed for this day yet."}</p>
+          {hasFilters && (
+            <button type="button" className="orders-clear" onClick={clearFilters}>
+              <FilterX size={16} aria-hidden="true" /> Clear filters
+            </button>
+          )}
         </div>
-        <Pagination
+      )}
+
+      {ready && filteredOrders.length > 0 && (
+        <>
+          <div className="orders-table-wrap">
+            <table className="orders-table">
+              <thead>
+                <tr>
+                  <th scope="col">Order</th>
+                  <th scope="col">Date and time</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Payment</th>
+                  <th scope="col" className="orders-num">Total</th>
+                  <th scope="col"><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageOrders.map((order) => {
+                  const unpaid = order.payment_status === "unpaid";
+                  const when = new Date(order.transaction_at);
+                  return (
+                    <tr
+                      key={order.transaction_id}
+                      className={`orders-row${unpaid ? " orders-row--unpaid" : ""}`}
+                      onClick={() => setSelectedOrderId(order.transaction_id)}
+                    >
+                      <td data-label="Order" className="orders-id">{formatOrderNumber(order.transaction_id)}</td>
+                      <td data-label="Date and time">
+                        <span className="orders-cell__main">{format(when, "MMM d, yyyy")}</span>
+                        <span className="orders-cell__sub">{format(when, "h:mm a")}</span>
+                      </td>
+                      <td data-label="Customer">
+                        <span className="orders-cell__main">{order.customer_name || "No customer name"}</span>
+                        <span className="orders-cell__sub">{orderLabelFor(order)}</span>
+                      </td>
+                      <td data-label="Type"><OrderTypeChip type={order.order_type} /></td>
+                      <td data-label="Payment">
+                        <StatusBadge kind="payment" value={order.payment_status} />
+                        <span className="orders-cell__sub">{order.payment_method ? paymentLabel(order.payment_method) : "Pay later"}</span>
+                      </td>
+                      <td data-label="Total" className="orders-num">{formatPeso(order.total_amount)}</td>
+                      <td className="orders-actions">
+                        <button
+                          type="button"
+                          className={`orders-btn${unpaid ? " orders-btn--primary" : ""}`}
+                          onClick={() => setSelectedOrderId(order.transaction_id)}
+                          aria-label={`${unpaid ? "Settle" : "View"} order ${order.transaction_id}`}
+                        >
+                          {unpaid ? "Settle" : "View"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
             page={safePage}
             pageCount={pageCount}
             total={filteredOrders.length}
             pageSize={pageSize}
             onPage={setPage}
             onPageSize={setPageSize}
-        />
+          />
         </>
       )}
 
       {selectedOrderId && <OrderDetailsModal orderId={selectedOrderId} onClose={closeModal} />}
-    </>
+    </div>
   );
 }

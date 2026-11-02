@@ -9,9 +9,9 @@ const NAV_SECTIONS = [
   {
     label: "Menu",
     items: [
-      { to: "/cashier/pos", icon: "🧾", label: "POS" },
-      { to: "/cashier/tables", icon: "🪑", label: "Tables" },
-      { to: "/cashier/orders", icon: "📋", label: "Orders" },
+      { to: "/cashier/pos", icon: "pos", label: "POS" },
+      { to: "/cashier/tables", icon: "tables", label: "Tables" },
+      { to: "/cashier/orders", icon: "orders", label: "Orders" },
     ],
   },
 ];
@@ -30,11 +30,12 @@ export default function CashierLayout() {
 
   return (
     <>
+      <a className="skip-link" href="#main">Skip to content</a>
       <Topbar branchLabel={branchLabel} showClock />
       <OfflineBanner />
       <div className="layout">
         <Sidebar sections={NAV_SECTIONS} />
-        <main className="content">
+        <main id="main" className="content" tabIndex={-1}>
           <Outlet />
         </main>
       </div>

@@ -1,26 +1,30 @@
+import { Bike, ShoppingBag } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { useTables } from "../../../hooks/useTables";
-import { useNow } from "../../../hooks/useNow";
 import TableTile from "../../../components/tables/TableTile";
 import TableLegend from "../../../components/tables/TableLegend";
 
 export default function TableStep({ onSelectTable, onSelectNoTable }) {
   const { user } = useAuth();
   const { data: tables = [], isLoading, error, refetch } = useTables(user?.branch_id);
-  const now = useNow(30000);
 
   return (
     <div className="pos-main">
-      <h2 className="step-label">Step 1 — Table or no table</h2>
+      <ol className="pos-steps" aria-label="Order steps">
+        <li className="pos-steps__item is-current" aria-current="step"><span className="pos-steps__num">1</span>Table</li>
+        <li className="pos-steps__item"><span className="pos-steps__num">2</span>Menu</li>
+      </ol>
+
+      <h2 className="step-label">Start a new order</h2>
       <p className="step-sub">Tap a free table for Dine-in, or choose Take-out or Delivery if there's no table.</p>
 
       <div className="start-quick" role="group" aria-label="Orders without a table">
         <button type="button" className="start-quick-btn" onClick={() => onSelectNoTable("take-out")}>
-          <span className="start-quick-icon" aria-hidden="true">🥡</span>
+          <span className="start-quick-icon" aria-hidden="true"><ShoppingBag size={22} /></span>
           <span><strong>Take-out</strong><small>No table</small></span>
         </button>
         <button type="button" className="start-quick-btn" onClick={() => onSelectNoTable("delivery")}>
-          <span className="start-quick-icon" aria-hidden="true">🛵</span>
+          <span className="start-quick-icon" aria-hidden="true"><Bike size={22} /></span>
           <span><strong>Delivery</strong><small>No table</small></span>
         </button>
       </div>
@@ -45,7 +49,6 @@ export default function TableStep({ onSelectTable, onSelectNoTable }) {
           <TableTile
             key={t.table_id}
             table={t}
-            now={now}
             disabled={t.status === "occupied"}
             onClick={() => onSelectTable({ table_id: t.table_id, table_number: t.table_number, guest_capacity: t.guest_capacity })}
           />

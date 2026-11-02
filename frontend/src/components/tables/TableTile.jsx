@@ -1,3 +1,4 @@
+import { Users } from "lucide-react";
 import { formatPeso } from "../../utils/format";
 
 export function getTableTone(t) {
@@ -28,7 +29,11 @@ export default function TableTile({ table: t, onClick, disabled = false }) {
           <span className="tt-top">{t.seated_cashier}</span>
           <span className="tt-mid">
             <span className="tt-name">Table {t.table_number}</span>
-            {t.seated_guests ? <span className="tt-guests">{t.seated_guests}</span> : null}
+            {t.seated_guests ? (
+              <span className="tt-guests" title={`${t.seated_guests} guests`}>
+                <Users size={14} aria-hidden="true" /> {t.seated_guests}
+              </span>
+            ) : null}
           </span>
           <span className="tt-bottom">
             <span>{t.seated_at ? timeFmt.format(new Date(t.seated_at)) : ""}</span>

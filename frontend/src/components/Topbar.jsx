@@ -1,8 +1,10 @@
+import { CalendarDays, Clock, Globe, Store } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useMinuteClock } from "../hooks/useMinuteClock";
 import { formatClock, formatLongDate, initialsOf } from "../utils/format";
 
 const ROLE_LABEL = { owner: "Owner", cashier: "Cashier" };
+const ICON_PROPS = { size: 16, strokeWidth: 2, "aria-hidden": true };
 
 export default function Topbar({ branchLabel, showClock = false, showDate = false }) {
   const { user } = useAuth();
@@ -10,34 +12,39 @@ export default function Topbar({ branchLabel, showClock = false, showDate = fals
   const isOwner = user?.role === "owner";
 
   return (
-    <header className="topbar">
-      <div className="topbar-left">
-        <h1 className="brand">
-          Filipee's <span className="brand-accent">Bistro</span>
-        </h1>
-        <span className="pill pill-branch">
-          <i className="icon" aria-hidden="true">{isOwner ? "🌐" : "🏬"}</i> {branchLabel}
+    <header className="tb">
+      <div className="tb-left">
+        <p className="tb-brand">
+          Filipee's <span>Bistro</span>
+        </p>
+
+        <span className="tb-pill tb-pill--branch" title={branchLabel}>
+          {isOwner ? <Globe {...ICON_PROPS} /> : <Store {...ICON_PROPS} />}
+          <span className="tb-pill-text">{branchLabel}</span>
         </span>
+
         {showClock && (
-          <span className="pill pill-time">
-            <i className="icon" aria-hidden="true">🕐</i>{" "}
+          <span className="tb-pill tb-pill--time">
+            <Clock {...ICON_PROPS} />
             <time dateTime={now.toISOString()}>{formatClock(now)}</time>
           </span>
         )}
+
         {showDate && (
-          <span className="pill pill-date">
-            <i className="icon" aria-hidden="true">📅</i>{" "}
+          <span className="tb-pill tb-pill--date">
+            <CalendarDays {...ICON_PROPS} />
             <time dateTime={now.toISOString()}>{formatLongDate(now)}</time>
           </span>
         )}
       </div>
 
-      <div className="topbar-right">
-        <span className={`avatar ${isOwner ? "avatar-owner" : ""}`} aria-hidden="true">
+      <div className="tb-right">
+        <div className="tb-user">
+          <span className="tb-user-name">{user?.full_name}</span>
+          <span className="tb-user-role">{ROLE_LABEL[user?.role] ?? ""}</span>
+        </div>
+        <span className={`tb-avatar${isOwner ? " tb-avatar--owner" : ""}`} aria-hidden="true">
           {initialsOf(user?.full_name)}
-        </span>
-        <span className="user-info">
-          {user?.full_name} <span className="dot">·</span> {ROLE_LABEL[user?.role] ?? ""}
         </span>
       </div>
     </header>

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ShoppingBag, X } from "lucide-react";
 import toast from "react-hot-toast";
 import TableStep from "./pos/TableStep";
 import GuestsModal from "./pos/GuestsModal";
@@ -10,6 +11,7 @@ import ConfirmDialog from "../../components/ConfirmDialog";
 import { usePlaceOrder } from "../../hooks/useOrders";
 import { validateOrderForm } from "../../validation/orderSchemas";
 import { calcOrderTotals } from "../../utils/pricing";
+import { formatPeso } from "../../utils/format";
 
 const NO_PWD = { enabled: false, name: "", id: "" };
 
@@ -28,6 +30,7 @@ export default function POSView() {
   const [payError, setPayError] = useState("");
   const [confirmDiscard, setConfirmDiscard] = useState(null); // "cancel" | "back" | null
   const [placedOrder, setPlacedOrder] = useState(null);
+  const [cartOpen, setCartOpen] = useState(false); // phone/tablet cart sheet
 
   const { mutate: submitOrder, isPending: isPlacing } = usePlaceOrder();
 
@@ -37,6 +40,25 @@ export default function POSView() {
     () => calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))).total,
     [lines, pwd.enabled]
   );
+
+  const itemCount = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines]);
+
+  useEffect(() => {
+    if (!cartOpen) return;
+    const mq = window.matchMedia("(min-width: 75rem) and (min-height: 40rem)");
+    const closeOnDesktop = (e) => { if (e.matches) setCartOpen(false); };
+    const onKey = (e) => {
+      if (e.key === "Escape" && !showPayment && !confirmDiscard) setCartOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    mq.addEventListener("change", closeOnDesktop);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = "";
+      mq.removeEventListener("change", closeOnDesktop);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [cartOpen, showPayment, confirmDiscard]);
 
   function resetOrder() {
     setStep("start");
@@ -53,6 +75,7 @@ export default function POSView() {
     setPayError("");
     setConfirmDiscard(null);
     setPlacedOrder(null);
+    setCartOpen(false);
   }
 
   // Step 1 choices
@@ -166,28 +189,50 @@ export default function POSView() {
 
       {step === "menu" && (
         <>
-          <MenuStep stepNumber={2} cart={cart} onQtyChange={handleQtyChange} onBack={() => askDiscard("back")} />
-          <CartPanel
-            orderLabel="New Order"
-            mode={mode}
-            table={table}
-            guests={guests}
-            cart={cart}
-            onQtyChange={handleQtyChange}
-            onNoteChange={handleNote}
-            onTogglePwd={handleTogglePwd}
-            customerName={customerName}
-            onCustomerName={setCustomerName}
-            pwd={pwd}
-            onPwdChange={handlePwdChange}
-            payTiming={payTiming}
-            onPayTimingChange={setPayTiming}
-            errors={form.errors}
-            submitted={submitted}
-            onSubmit={handleSubmit}
-            onCancel={() => askDiscard("cancel")}
-            isPlacing={isPlacing}
-          />
+          <MenuStep cart={cart} onQtyChange={handleQtyChange} onBack={() => askDiscard("back")} />
+
+          <div className={`pos-cart${cartOpen ? " is-open" : ""}`}>
+            <button type="button" className="pos-cart__scrim" aria-label="Close order" tabIndex={-1} onClick={() => setCartOpen(false)} />
+            <div className="pos-cart__sheet">
+              <div className="pos-cart__head">
+                <span className="pos-cart__grip" aria-hidden="true" />
+                <button type="button" className="pos-cart__close" onClick={() => setCartOpen(false)} aria-label="Close order">
+                  <X size={20} aria-hidden="true" />
+                </button>
+              </div>
+              <CartPanel
+                orderLabel="New Order"
+                mode={mode}
+                table={table}
+                guests={guests}
+                cart={cart}
+                onQtyChange={handleQtyChange}
+                onNoteChange={handleNote}
+                onTogglePwd={handleTogglePwd}
+                customerName={customerName}
+                onCustomerName={setCustomerName}
+                pwd={pwd}
+                onPwdChange={handlePwdChange}
+                payTiming={payTiming}
+                onPayTimingChange={setPayTiming}
+                errors={form.errors}
+                submitted={submitted}
+                onSubmit={handleSubmit}
+                onCancel={() => askDiscard("cancel")}
+                isPlacing={isPlacing}
+              />
+            </div>
+          </div>
+
+          {itemCount > 0 && (
+            <button type="button" className="cart-bar" onClick={() => setCartOpen(true)}>
+              <span className="cart-bar__count">
+                <ShoppingBag size={20} aria-hidden="true" /> {itemCount} {itemCount === 1 ? "item" : "items"}
+              </span>
+              <span className="cart-bar__label">View order</span>
+              <span className="cart-bar__total">{formatPeso(total)}</span>
+            </button>
+          )}
         </>
       )}
 

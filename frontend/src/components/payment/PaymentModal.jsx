@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X } from "lucide-react";
 import { useModal } from "../../hooks/useModal";
 import { formatPeso } from "../../utils/format";
 import { buildPaymentBody, isPaymentReady } from "../../validation/orderSchemas";
@@ -24,7 +25,9 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
       <form className="modal-card pay-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
         <div className="modal-header">
           <h3 className="modal-title">{title}</h3>
-          <button type="button" className="modal-close" onClick={onClose} disabled={busy} aria-label="Close">✕</button>
+          <button type="button" className="modal-close" onClick={onClose} disabled={busy} aria-label="Close">
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
 
         <div className="pay-total">
@@ -34,7 +37,7 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
 
         <PaymentPanel total={total} method={method} onMethodChange={setMethod} cashInput={cashInput} onCashChange={setCashInput} disabled={busy} autoFocus />
 
-        {error && <p className="error-text" role="alert">{error}</p>}
+        {error && <p className="notice notice--error" role="alert">{error}</p>}
 
         <div className="confirm-actions">
           <button type="button" className="btn-outline" onClick={onClose} disabled={busy}>Back</button>

@@ -1,11 +1,12 @@
 import { useId } from "react";
+import { Banknote, Smartphone } from "lucide-react";
 import { formatPeso } from "../../utils/format";
 import { cashSuggestions } from "../../utils/pricing";
 import { sanitizeMoneyTyping, validateCash } from "../../validation/orderSchemas";
 
 const METHODS = [
-  { value: "cash", label: "Cash" },
-  { value: "gcash", label: "GCash" },
+  { value: "cash", label: "Cash", Icon: Banknote },
+  { value: "gcash", label: "GCash", Icon: Smartphone },
 ];
 
 export default function PaymentPanel({ total, method, onMethodChange, cashInput, onCashChange, disabled = false, autoFocus = false }) {
@@ -18,24 +19,24 @@ export default function PaymentPanel({ total, method, onMethodChange, cashInput,
   return (
     <div className="pay-form">
       <div className="pay-methods" role="radiogroup" aria-label="Payment method">
-        {METHODS.map(({ value, label }) => (
+        {METHODS.map(({ value, label, Icon }) => (
           <button
             key={value}
             type="button"
             role="radio"
             aria-checked={method === value}
-            className={`payment-btn ${method === value ? "selected" : ""}`}
+            className="pay-method"
             onClick={() => onMethodChange(value)}
             disabled={disabled}
           >
-            {label}
+            <Icon size={18} aria-hidden="true" /> {label}
           </button>
         ))}
       </div>
 
       {method === "cash" && (
         <>
-          <label className="form-label" htmlFor={cashId}>Cash received</label>
+          <label className="pay-label" htmlFor={cashId}>Cash received</label>
           <div className={`pay-cash ${cash?.error ? "has-error" : ""}`}>
             <span aria-hidden="true">₱</span>
             <input
@@ -53,10 +54,8 @@ export default function PaymentPanel({ total, method, onMethodChange, cashInput,
             />
           </div>
 
-          <div className="pay-quick" aria-label="Quick amounts">
-            <button type="button" className="pay-chip" onClick={() => onCashChange(String(total))} disabled={disabled}>
-              Exact
-            </button>
+          <div className="pay-quick" role="group" aria-label="Quick amounts">
+            <button type="button" className="pay-chip" onClick={() => onCashChange(String(total))} disabled={disabled}>Exact</button>
             {quick.map((v) => (
               <button key={v} type="button" className="pay-chip" onClick={() => onCashChange(String(v))} disabled={disabled}>
                 {formatPeso(v)}
@@ -65,20 +64,17 @@ export default function PaymentPanel({ total, method, onMethodChange, cashInput,
           </div>
 
           <div id={resultId} className="pay-result" aria-live="polite">
-            {cash?.error && <p className="field-error">{cash.error}</p>}
+            {cash?.error && <p className="notice notice--error">{cash.error}</p>}
             {cash?.empty && <p className="pay-hint">Type what the customer handed over.</p>}
-            {cash?.short !== undefined && (
-              <p className="pay-short">Short by <strong>{formatPeso(cash.short)}</strong></p>
-            )}
-            {cash?.change !== undefined && (
-              <p className="pay-change">Change <strong>{formatPeso(cash.change)}</strong></p>
-            )}
+            {cash?.short !== undefined && <p className="pay-short">Short by <strong>{formatPeso(cash.short)}</strong></p>}
+            {cash?.change !== undefined && <p className="pay-change">Change <strong>{formatPeso(cash.change)}</strong></p>}
           </div>
         </>
       )}
 
       {method === "gcash" && (
-        <p className="pay-hint">
+        <p className="notice notice--info">
+          <Smartphone size={18} aria-hidden="true" />
           The customer pays exactly {formatPeso(total)} by GCash. Confirm once the transfer shows on your phone.
         </p>
       )}

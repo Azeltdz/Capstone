@@ -37,8 +37,8 @@ export default function SettlePayment({ order }) {
         <strong>{formatPeso(total)}</strong>
       </div>
       <PaymentPanel total={total} method={method} onMethodChange={setMethod} cashInput={cashInput} onCashChange={setCashInput} disabled={settle.isPending} />
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <button type="submit" className="btn btn-navy" disabled={!ready}>
+      {error && <p className="notice notice--error" role="alert">{error}</p>}
+      <button type="submit" className="btn-solid pay-panel__submit" disabled={!ready}>
         {settle.isPending ? "Saving…" : "Confirm payment"}
       </button>
     </form>

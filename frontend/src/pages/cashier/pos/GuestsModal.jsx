@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { AlertTriangle, Minus, Plus, X } from "lucide-react";
 import { useModal } from "../../../hooks/useModal";
 import { LIMITS, check, guestsSchema } from "../../../validation/orderSchemas";
 
@@ -28,44 +29,71 @@ export default function GuestsModal({ table, onSubmit, onClose }) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <form className="modal-card guests-modal" role="dialog" aria-modal="true" aria-label={`Guests at table ${table.table_number}`} onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
+      <form
+        className="modal-card guests-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Guests at table ${table.table_number}`}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={submit}
+        noValidate
+      >
         <div className="modal-header">
           <div>
             <h3 className="modal-title">Table {table.table_number}</h3>
-            <div className="modal-subtitle">Seats {table.guest_capacity}. How many guests?</div>
+            <p className="modal-subtitle">Seats {table.guest_capacity}. How many guests?</p>
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            <X size={20} aria-hidden="true" />
+          </button>
         </div>
 
-        <label className="form-label" htmlFor={id}>Number of guests</label>
-        <div className="guests-stepper">
-          <button type="button" className="stepper-btn" onClick={() => step(-1)} aria-label="One fewer guest" disabled={!(guests > LIMITS.guestsMin)}>−</button>
-          <input
-            id={id}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            autoFocus
-            maxLength={2}
-            value={value}
-            onChange={(e) => { setValue(e.target.value.replace(/\D/g, "")); setTouched(true); }}
-            aria-invalid={!!showError}
-            aria-describedby={`${id}-msg`}
-          />
-          <button type="button" className="stepper-btn stepper-btn--plus" onClick={() => step(1)} aria-label="One more guest" disabled={guests >= LIMITS.guestsMax}>+</button>
+        <div>
+          <label className="form-label" htmlFor={id}>Number of guests</label>
+          <div className="guests-stepper">
+            <button type="button" className="stepper-btn" onClick={() => step(-1)} aria-label="One fewer guest" disabled={!(guests > LIMITS.guestsMin)}>
+              <Minus size={20} aria-hidden="true" />
+            </button>
+            <input
+              id={id}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              autoFocus
+              maxLength={2}
+              value={value}
+              onChange={(e) => { setValue(e.target.value.replace(/\D/g, "")); setTouched(true); }}
+              aria-invalid={!!showError}
+              aria-describedby={`${id}-msg`}
+            />
+            <button type="button" className="stepper-btn stepper-btn--plus" onClick={() => step(1)} aria-label="One more guest" disabled={guests >= LIMITS.guestsMax}>
+              <Plus size={20} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        <div className="pay-quick" aria-label="Common group sizes">
+        <div className="pay-quick" role="group" aria-label="Common group sizes">
           {chips.map((n) => (
-            <button key={n} type="button" className={`pay-chip ${guests === n ? "is-on" : ""}`} onClick={() => { setValue(String(n)); setTouched(true); }}>
+            <button
+              key={n}
+              type="button"
+              className={`pay-chip ${guests === n ? "is-on" : ""}`}
+              aria-pressed={guests === n}
+              onClick={() => { setValue(String(n)); setTouched(true); }}
+            >
               {n}
             </button>
           ))}
         </div>
 
         <div id={`${id}-msg`} aria-live="polite">
-          {showError && <p className="field-error">{parsed.error}</p>}
-          {!showError && over && <p className="pay-hint">That's more than the table's {table.guest_capacity} seats. You can still continue.</p>}
+          {showError && <p className="notice notice--error">{parsed.error}</p>}
+          {!showError && over && (
+            <p className="notice notice--warn">
+              <AlertTriangle size={18} aria-hidden="true" />
+              That's more than the table's {table.guest_capacity} seats. You can still continue.
+            </p>
+          )}
         </div>
 
         <div className="confirm-actions">
