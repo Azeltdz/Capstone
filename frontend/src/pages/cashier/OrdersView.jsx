@@ -1,15 +1,13 @@
 // src/pages/cashier/OrdersView.jsx
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { format } from "date-fns";
-import toast from "react-hot-toast";
 import { Bike, ClipboardList, FilterX, Search, ShoppingBag, UtensilsCrossed, Users, X } from "lucide-react";
 import { useOrders, useOrder } from "../../hooks/useOrders";
-import { useSettleOrder } from "../../hooks/useOrderActions";
 import StatusBadge from "../../components/StatusBadge";
 import { useDebounce } from "../../hooks/useDebounce";
 import PrintReceiptButton from "../../components/receipt/PrintReceiptButton";
 import { formatOrderNumber, formatPeso, initialsOf, manilaToday, paymentLabel } from "../../utils/format";
-import { PAYMENT_METHOD_OPTIONS } from "../../utils/orderStatus";
+import SettleBox from "../../components/payment/SettleBox";
 import Pagination from "../../components/Pagination";
 
 const TYPE_META = {
@@ -39,6 +37,7 @@ const STATUS_OPTIONS = [
 
 const typeLabel = (type) => TYPE_META[type]?.label || type;
 const guestsLabel = (count) => `${count} ${count === 1 ? "guest" : "guests"}`;
+const changeFor = (order) => Math.round((Number(order.amount_tendered) - Number(order.total_amount)) * 100) / 100;
 
 function orderLabelFor(order) {
   const base =
@@ -62,50 +61,6 @@ function OrderTypeChip({ type }) {
     <span className={`order-type order-type--${type}`}>
       <Icon size={14} aria-hidden="true" /> {label}
     </span>
-  );
-}
-
-function SettleBox({ order }) {
-  const settle = useSettleOrder();
-  const [method, setMethod] = useState(null);
-  const [error, setError] = useState("");
-
-  async function confirm() {
-    setError("");
-    try {
-      await settle.mutateAsync({ orderId: order.transaction_id, payment_method: method });
-      toast.success("Payment received");
-    } catch (err) {
-      setError(err.message || "Couldn't record the payment. Please try again.");
-    }
-  }
-
-  return (
-    <div className="pay-panel">
-      <div className="pay-total">
-        <span>Amount due</span>
-        <strong>{formatPeso(order.total_amount)}</strong>
-      </div>
-      <div className="pay-methods" role="radiogroup" aria-label="Payment method">
-        {PAYMENT_METHOD_OPTIONS.map(({ value, label }) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={method === value}
-            className="pay-method"
-            onClick={() => setMethod(value)}
-            disabled={settle.isPending}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {error && <p className="notice notice--error" role="alert">{error}</p>}
-      <button type="button" className="btn-solid pay-panel__submit" onClick={confirm} disabled={!method || settle.isPending}>
-        {settle.isPending ? "Saving…" : "Confirm payment"}
-      </button>
-    </div>
   );
 }
 
@@ -227,6 +182,18 @@ function OrderDetailsModal({ orderId, onClose }) {
                   <span>{order.items.reduce((sum, i) => sum + i.quantity, 0)} items · {unpaid ? "Amount due" : "Total"}</span>
                   <span>{formatPeso(order.total_amount)}</span>
                 </p>
+                {!unpaid && order.amount_tendered != null && (
+                  <>
+                    <p className="table-modal__line">
+                      <span>Cash received</span>
+                      <span>{formatPeso(order.amount_tendered)}</span>
+                    </p>
+                    <p className="table-modal__line">
+                      <span>Change</span>
+                      <span>{formatPeso(changeFor(order))}</span>
+                    </p>
+                  </>
+                )}
               </div>
 
               {unpaid && <SettleBox order={order} />}

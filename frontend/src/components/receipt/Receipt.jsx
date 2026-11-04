@@ -79,6 +79,15 @@ export default function Receipt({ receipt, copy = false, ref }) {
 
       <hr style={rule} />
       <div style={row}><span>Payment</span><span>{isPaid ? paymentLabel(r.payment_method) : "UNPAID"}</span></div>
+      {isPaid && r.amount_tendered != null && (
+        <>
+          <div style={row}><span>Cash received</span><span>{formatPeso(r.amount_tendered)}</span></div>
+          <div style={{ ...row, fontWeight: "bold" }}>
+            <span>Change</span>
+            <span>{formatPeso(r.change_amount ?? round2(Number(r.amount_tendered) - total))}</span>
+          </div>
+        </>
+      )}
       {hasPwd && (
         <>
           <div style={row}><span>PWD</span><span>{r.pwd_name}</span></div>

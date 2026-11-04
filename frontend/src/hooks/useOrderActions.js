@@ -14,7 +14,7 @@ function useRefreshAfterOrderChange() {
 export function useSettleOrder() {
   const refresh = useRefreshAfterOrderChange();
   return useMutation({
-    mutationFn: ({ orderId, payment_method }) => settleOrder(orderId, { payment_method }),
+    mutationFn: ({ orderId, ...body }) => settleOrder(orderId, body),
     onSuccess: refresh,
   });
 }

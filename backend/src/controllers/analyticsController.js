@@ -23,6 +23,33 @@ async function resolveBranchScope(req, res) {
   return { branchId: id };
 }
 
+const MAX_RANGE_DAYS = 366;
+const DAY_MS = 86400000;
+
+const isRealDate = (s) => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+// Reads ?from=YYYY-MM-DD&to=YYYY-MM-DD (both missing = today). Sends the error response itself.
+function resolveDateRange(req, res) {
+  const today = manilaToday();
+  const { from, to } = req.query;
+  if (from === undefined && to === undefined) return { from: today, to: today };
+
+  const fail = (message) => {
+    res.status(400).json({ message });
+    return null;
+  };
+  if (!isRealDate(from) || !isRealDate(to)) return fail('from and to must both be valid dates (YYYY-MM-DD)');
+  if (from > to) return fail('from must be on or before to');
+  if (to > today) return fail('to cannot be in the future');
+  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS + 1;
+  if (days > MAX_RANGE_DAYS) return fail(`The date range cannot be longer than ${MAX_RANGE_DAYS} days`);
+  return { from, to };
+}
+
 async function getTrends(req, res, next) {
   try {
     const scope = await resolveBranchScope(req, res);
@@ -41,9 +68,15 @@ async function getProcurement(req, res, next) {
 
 const COMPARE_PERIODS = { today: 1, '7d': 7, '30d': 30 };
 
-// GET /api/analytics/branch-comparison?period=today|7d|30d
+// GET /api/analytics/branch-comparison?period=today|7d|30d   or   ?from=YYYY-MM-DD&to=YYYY-MM-DD
 async function getBranchComparison(req, res, next) {
   try {
+    if (req.query.from !== undefined || req.query.to !== undefined) {
+      const range = resolveDateRange(req, res);
+      if (!range) return;
+      res.json({ period: 'custom', ...range, branches: await fetchBranchComparison(range.from, range.to) });
+      return;
+    }
     const period = Object.hasOwn(COMPARE_PERIODS, req.query.period) ? req.query.period : '7d';
     const to = manilaToday();
     const from = shiftDate(to, -(COMPARE_PERIODS[period] - 1));
@@ -114,8 +147,10 @@ async function getFoodCosting(req, res, next) {
 
 async function getDashboard(req, res, next) {
   try {
+    const range = resolveDateRange(req, res);
+    if (!range) return;
     const { windowDays, anomalyThreshold } = await analytics.getActiveSettings();
-    const raw = await getDashboardData(windowDays);
+    const raw = await getDashboardData(windowDays, range);
     const paceById = Object.fromEntries(raw.pace.map((p) => [p.branch_id, p]));
 
     const branches = raw.branches.map((b) => {
@@ -140,7 +175,9 @@ async function getDashboard(req, res, next) {
     res.json({
       generated_at: new Date().toISOString(),
       branches,
+      range,
       top_items: raw.topItems,
+      active_items: raw.activeItems.map(({ item_id, item_name }) => ({ item_id, item_name })),
       low_stock: raw.lowStock,
       unpaid: raw.unpaid,
       recommendations,

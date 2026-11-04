@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { manilaToday } = require('../utils/dates');
 const TZ = "Asia/Manila";
 
 // Completed days only (yesterday back N days), Manila time, all active branches.
@@ -104,43 +105,49 @@ async function getFoodCostingData() {
   });
 }
 
-// Today vs. the same time yesterday, per active branch.
-async function getBranchDashboardStats() {
-  const { rows } = await pool.query(`
+async function getBranchDashboardStats(from = manilaToday(), to = from) {
+  const { rows } = await pool.query(
+    `
+    WITH n AS (
+      SELECT ($1::date)::timestamp AS from_ts,
+              LEAST(($2::date + 1)::timestamp, NOW() AT TIME ZONE '${TZ}') AS cur_end,
+              ($2::date - $1::date + 1) AS len
+    ),
+    w AS (
+      SELECT from_ts, cur_end,
+              from_ts - len * INTERVAL '1 day' AS prev_from,
+              cur_end - len * INTERVAL '1 day' AS prev_end
+      FROM n
+    )
     SELECT b.branch_id, b.branch_name,
-      COALESCE(SUM(t.total_amount) FILTER (WHERE t.local_ts >= n.today_start), 0) AS sales_today,
-      COUNT(t.transaction_id) FILTER (WHERE t.local_ts >= n.today_start) AS tx_today,
-      COALESCE(SUM(t.total_amount) FILTER (
-        WHERE t.local_ts >= n.today_start - INTERVAL '1 day'
-          AND t.local_ts <= n.now_ts - INTERVAL '1 day'
-      ), 0) AS sales_yesterday,
-      COUNT(t.transaction_id) FILTER (
-        WHERE t.local_ts >= n.today_start - INTERVAL '1 day'
-          AND t.local_ts <= n.now_ts - INTERVAL '1 day'
-      ) AS tx_yesterday
+      COALESCE(SUM(t.total_amount) FILTER (WHERE t.local_ts >= w.from_ts AND t.local_ts < w.cur_end), 0) AS sales_now,
+      COUNT(t.transaction_id) FILTER (WHERE t.local_ts >= w.from_ts AND t.local_ts < w.cur_end) AS tx_now,
+      COALESCE(SUM(t.total_amount) FILTER (WHERE t.local_ts >= w.prev_from AND t.local_ts < w.prev_end), 0) AS sales_prev,
+      COUNT(t.transaction_id) FILTER (WHERE t.local_ts >= w.prev_from AND t.local_ts < w.prev_end) AS tx_prev
     FROM branches b
-    CROSS JOIN (
-      SELECT date_trunc('day', NOW() AT TIME ZONE '${TZ}') AS today_start,
-              NOW() AT TIME ZONE '${TZ}' AS now_ts
-    ) n
+    CROSS JOIN w
     LEFT JOIN (
       SELECT branch_id, transaction_id, total_amount, transaction_at AT TIME ZONE '${TZ}' AS local_ts
       FROM transactions
-      WHERE status = 'paid' AND transaction_at >= NOW() - INTERVAL '3 days'
+      WHERE status = 'paid'
+        AND transaction_at >= (($1::date - ($2::date - $1::date + 1))::timestamp AT TIME ZONE '${TZ}')
+        AND transaction_at <  (($2::date + 1)::timestamp AT TIME ZONE '${TZ}')
     ) t ON t.branch_id = b.branch_id
     WHERE b.is_active = true
-    GROUP BY b.branch_id, b.branch_name
+    GROUP BY b.branch_id, b.branch_name, w.from_ts, w.cur_end, w.prev_from, w.prev_end
     ORDER BY b.branch_name ASC
-  `);
+    `,
+    [from, to]
+  );
 
   // pg returns NUMERIC and COUNT as strings, so convert here once.
   return rows.map((r) => ({
     branch_id: r.branch_id,
     branch_name: r.branch_name,
-    sales_today: Number(r.sales_today),
-    transactions_today: Number(r.tx_today),
-    sales_yesterday: Number(r.sales_yesterday),
-    transactions_yesterday: Number(r.tx_yesterday),
+    sales_today: Number(r.sales_now),
+    transactions_today: Number(r.tx_now),
+    sales_yesterday: Number(r.sales_prev),
+    transactions_yesterday: Number(r.tx_prev),
   }));
 }
 
@@ -173,16 +180,20 @@ async function getBranchPaceStats(windowDays) {
 }
 
 // Per branch, so the page can aggregate or filter without another request.
-async function getTopItemsToday() {
-  const { rows } = await pool.query(`
+// Items sold (paid or unpaid) in a date range. No arguments = today.
+async function getTopItems(from = manilaToday(), to = from) {
+  const { rows } = await pool.query(
+    `
     SELECT t.branch_id, ti.item_id, mi.item_name, SUM(ti.quantity) AS total_sold
     FROM transaction_items ti
     JOIN transactions t ON t.transaction_id = ti.transaction_id
     JOIN menu_items mi ON mi.item_id = ti.item_id
     WHERE t.status IN ('paid','unpaid')
-      AND (t.transaction_at AT TIME ZONE '${TZ}')::date = (NOW() AT TIME ZONE '${TZ}')::date
+      AND (t.transaction_at AT TIME ZONE '${TZ}')::date BETWEEN $1::date AND $2::date
     GROUP BY t.branch_id, ti.item_id, mi.item_name
-  `);
+    `,
+    [from, to]
+  );
   return rows.map((r) => ({ ...r, total_sold: Number(r.total_sold) }));
 }
 
@@ -299,21 +310,24 @@ async function getBranchComparison(from, to) {
   });
 }
 
-async function getDashboardData(windowDays) {
-  const [branches, pace, topItems, lowStock, forecasts, unpaid] = await Promise.all([
-    getBranchDashboardStats(),
+async function getDashboardData(windowDays, range = {}) {
+  const from = range.from ?? manilaToday();
+  const to = range.to ?? from;
+  const [branches, pace, topItems, lowStock, forecasts, unpaid, activeItems] = await Promise.all([
+    getBranchDashboardStats(from, to),
     getBranchPaceStats(windowDays),
-    getTopItemsToday(),
+    getTopItems(from, to),
     getLowStockActiveBranches(),
     getLatestForecasts(),
     getUnpaidReceivables(),
+    getActiveItems(),
   ]);
-  return { branches, pace, topItems, lowStock, forecasts, unpaid };
+  return { branches, pace, topItems, lowStock, forecasts, unpaid, activeItems };
 }
 
 module.exports = {
   getDailyItemSales, getFirstSaleDays, getActiveItems, getBomRows, getStockRows, upsertForecast,
-  getBranchDashboardStats, getBranchPaceStats, getTopItemsToday, getLowStockActiveBranches,
+  getBranchDashboardStats, getBranchPaceStats, getTopItems, getLowStockActiveBranches,
   getLatestForecasts, getDashboardData, getBranchComparison,
   getFoodCostingData,
 };

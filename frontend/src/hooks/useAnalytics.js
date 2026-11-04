@@ -3,12 +3,13 @@ import {
   getDashboard, getTrends, getProcurement, getBranchAnomalies, refreshForecasts, getAllocation, getBranchComparison
 } from "../api/analytics";
 
-export function useDashboard() {
+export function useDashboard(range) {
   return useQuery({
-    queryKey: ["analytics", "dashboard"],
-    queryFn: getDashboard,
+    queryKey: ["analytics", "dashboard", range?.from ?? "default", range?.to ?? "default"],
+    queryFn: () => getDashboard(range),
     staleTime: 30 * 1000,
     refetchInterval: 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -54,10 +55,10 @@ export function useAllocation() {
   });
 }
 
-export function useBranchComparison(period) {
+export function useBranchComparison(range) {
   return useQuery({
-    queryKey: ["analytics", "branch-comparison", period],
-    queryFn: () => getBranchComparison(period),
+    queryKey: ["analytics", "branch-comparison", range],
+    queryFn: () => getBranchComparison(range),
     staleTime: 60 * 1000,
     placeholderData: keepPreviousData,
   });

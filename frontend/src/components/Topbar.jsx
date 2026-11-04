@@ -2,6 +2,7 @@ import { CalendarDays, Clock, Globe, Store } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useMinuteClock } from "../hooks/useMinuteClock";
 import { formatClock, formatLongDate, initialsOf } from "../utils/format";
+import logo from "../assets/logoClear.png";
 
 const ROLE_LABEL = { owner: "Owner", cashier: "Cashier" };
 const ICON_PROPS = { size: 16, strokeWidth: 2, "aria-hidden": true };
@@ -14,9 +15,13 @@ export default function Topbar({ branchLabel, showClock = false, showDate = fals
   return (
     <header className="tb">
       <div className="tb-left">
-        <p className="tb-brand">
-          Filipee's <span>Bistro</span>
-        </p>
+        <div className="tb-brand">
+          <img
+            src={logo}
+            alt="Filipee's Bistro"
+            className="tb-logo"
+          />
+        </div>
 
         <span className="tb-pill tb-pill--branch" title={branchLabel}>
           {isOwner ? <Globe {...ICON_PROPS} /> : <Store {...ICON_PROPS} />}

@@ -10,25 +10,25 @@ const NAV_SECTIONS = [
   {
     label: "Main",
     items: [
-      { to: "/owner", icon: "📊", label: "Dashboard", end: true },
-      { to: "/owner/transactions", icon: "📋", label: "Transactions" },
-      { to: "/owner/inventory", icon: "📦", label: "Inventory", badgeLabel: "low-stock alerts" },
-      { to: "/owner/menu", icon: "🍜", label: "Menu" },
+      { to: "/owner", icon: "dashboard", label: "Dashboard", end: true, pinned: true },
+      { to: "/owner/transactions", icon: "transactions", label: "Transactions", mobileLabel: "Sales", pinned: true },
+      { to: "/owner/inventory", icon: "inventory", label: "Inventory", badgeLabel: "low-stock alerts", pinned: true },
+      { to: "/owner/menu", icon: "menu", label: "Menu", pinned: true },
     ],
   },
   {
     label: "Finance",
     items: [
-      { to: "/owner/food-costing", icon: "🍽️", label: "Food Costing" },
-      { to: "/owner/analytics", icon: "📈", label: "Analytics" },
+      { to: "/owner/food-costing", icon: "costing", label: "Food Costing" },
+      { to: "/owner/analytics", icon: "analytics", label: "Analytics" },
     ],
   },
   {
     label: "Admin",
     items: [
-      { to: "/owner/staff", icon: "👥", label: "Staff" },
-      { to: "/owner/branches", icon: "🏪", label: "Branches" },
-      { to: "/owner/settings", icon: "⚙️", label: "Settings" },
+      { to: "/owner/staff", icon: "staff", label: "Staff" },
+      { to: "/owner/branches", icon: "branches", label: "Branches" },
+      { to: "/owner/settings", icon: "settings", label: "Settings" },
     ],
   },
 ];
@@ -51,11 +51,12 @@ export default function OwnerLayout() {
 
   return (
     <>
+      <a className="skip-link" href="#main">Skip to content</a>
       <Topbar branchLabel="All Branches" showDate />
       <OfflineBanner />
       <div className="layout">
         <Sidebar sections={sections} />
-        <main className="content">
+        <main id="main" className="content" tabIndex={-1}>
           <Outlet />
         </main>
       </div>
