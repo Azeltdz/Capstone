@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import { AlertTriangle, ChefHat, Plus, X } from "lucide-react";
+import Dialog from "../../../components/Dialog";
 import { useRecipe, useSaveRecipe } from "../../../hooks/useFoodCosting";
 import { useIngredients } from "../../../hooks/useIngredients";
 import { formatPeso } from "../../../utils/format";
 import { TARGET_FOOD_COST_PCT, costTone } from "../../../constants/costing";
-import ModalShell from "../../../components/ModalShell";
 
 const MIN_QTY = 0.001;
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -50,6 +51,7 @@ function RecipeEditor({ item, recipe, ingredients, onClose }) {
       ingredients
         .filter((i) => !usedIds.has(i.ingredient_id))
         .sort((a, b) => a.ingredient_name.localeCompare(b.ingredient_name)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [ingredients, rows]
   );
 
@@ -73,6 +75,7 @@ function RecipeEditor({ item, recipe, ingredients, onClose }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!canSave) return;
     setError("");
     try {
       await save.mutateAsync({
@@ -88,107 +91,142 @@ function RecipeEditor({ item, recipe, ingredients, onClose }) {
   }
 
   return (
-    <ModalShell title={`Recipe: ${item.item_name}`} subtitle={item.category || "Uncategorized"} onClose={requestClose}>
-      <form onSubmit={handleSubmit}>
-        <label className="menu-field">
-          Selling price (₱)
+    <Dialog
+      title={`Recipe: ${item.item_name}`}
+      subtitle={item.category || "Uncategorized"}
+      size="lg"
+      busy={save.isPending}
+      onClose={requestClose}
+      onSubmit={handleSubmit}
+      footer={
+        <>
+          <button type="button" className="ui-btn" onClick={requestClose} disabled={save.isPending}>Cancel</button>
+          <button type="submit" className="ui-btn ui-btn--primary" disabled={!canSave}>
+            {save.isPending ? "Saving…" : "Save recipe"}
+          </button>
+        </>
+      }
+    >
+      <div className="ui-form">
+        <label className="ui-field rcp-price">
+          <span className="ui-field__label">Selling price (₱)</span>
           <input
-            className="menu-input" type="number" min="0.01" step="0.01"
-            value={price} onChange={(e) => setPrice(e.target.value)} aria-invalid={!priceValid}
+            className="ui-input"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            step="0.01"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            aria-invalid={!priceValid}
           />
         </label>
 
-        <div className="mini-stat-row">
-          <div className="mini-stat">
-            <span className="mini-stat-label">Cost / serving</span>
-            <span className="mini-stat-value">{hasLines ? formatPeso(cost) : "—"}</span>
-            <span className="mini-stat-sub">{lines.length} ingredient{lines.length === 1 ? "" : "s"}</span>
+        <div className="rcp-stats" role="status" aria-live="polite">
+          <div className="rcp-stat">
+            <span className="rcp-stat__label">Cost / serving</span>
+            <span className="rcp-stat__value">{hasLines ? formatPeso(cost) : "—"}</span>
+            <span className="rcp-stat__sub">{lines.length} ingredient{lines.length === 1 ? "" : "s"}</span>
           </div>
-          <div className="mini-stat">
-            <span className="mini-stat-label">Gross margin</span>
-            <span className={`mini-stat-value ${costTone(foodPct)}`}>{margin === null ? "—" : formatPeso(margin)}</span>
-            <span className="mini-stat-sub">{marginPct === null ? "Needs a recipe" : `${marginPct.toFixed(1)}% of price`}</span>
+          <div className="rcp-stat">
+            <span className="rcp-stat__label">Gross margin</span>
+            <span className={`rcp-stat__value ${costTone(foodPct)}`}>{margin === null ? "—" : formatPeso(margin)}</span>
+            <span className="rcp-stat__sub">{marginPct === null ? "Needs a recipe" : `${marginPct.toFixed(1)}% of price`}</span>
           </div>
-          <div className="mini-stat">
-            <span className="mini-stat-label">Food cost</span>
-            <span className={`mini-stat-value ${costTone(foodPct)}`}>{foodPct === null ? "—" : `${foodPct.toFixed(1)}%`}</span>
-            <span className="mini-stat-sub">Target: under {TARGET_FOOD_COST_PCT}%</span>
+          <div className="rcp-stat">
+            <span className="rcp-stat__label">Food cost</span>
+            <span className={`rcp-stat__value ${costTone(foodPct)}`}>{foodPct === null ? "—" : `${foodPct.toFixed(1)}%`}</span>
+            <span className="rcp-stat__sub">Target: under {TARGET_FOOD_COST_PCT}%</span>
           </div>
         </div>
 
-        <h4 className="panel-title panel-title-spaced">Ingredients per serving</h4>
+        <h4 className="rcp-heading">Ingredients per serving</h4>
 
         {hasLines ? (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr><th>Ingredient</th><th>Quantity</th><th>Unit cost</th><th>Cost</th><th><span className="sr-only">Remove</span></th></tr>
-              </thead>
-              <tbody>
-                {lines.map((l) => (
-                  <tr key={l.ingredient_id}>
-                    <td>{l.ing?.ingredient_name ?? "Unknown ingredient"}</td>
-                    <td>
-                      <input
-                        className="menu-input" type="number" min={MIN_QTY} step="0.001" style={{ width: 96 }}
-                        aria-label={`Quantity of ${l.ing?.ingredient_name}`} aria-invalid={!l.valid}
-                        value={l.quantity} onChange={(e) => setQuantity(l.ingredient_id, e.target.value)}
-                      />{" "}
-                      {l.ing?.unit}
-                    </td>
-                    <td>{formatPeso(l.ing?.unit_cost ?? 0)}/{l.ing?.unit}</td>
-                    <td>{l.valid ? formatPeso(l.cost) : "—"}</td>
-                    <td>
-                      <button
-                        type="button" className="menu-icon-btn menu-icon-btn-danger"
-                        aria-label={`Remove ${l.ing?.ingredient_name}`}
-                        onClick={() => setRows((r) => r.filter((x) => x.ingredient_id !== l.ingredient_id))}
-                      >✕</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="rcp-lines">
+            {lines.map((l) => (
+              <li className="rcp-line" key={l.ingredient_id}>
+                <span className="rcp-line__name">
+                  <span className="rcp-line__title">{l.ing?.ingredient_name ?? "Unknown ingredient"}</span>
+                  <span className="rcp-line__sub">{formatPeso(l.ing?.unit_cost ?? 0)}/{l.ing?.unit}</span>
+                </span>
+                <span className="rcp-line__qty">
+                  <input
+                    className="ui-input ui-input--qty"
+                    type="number"
+                    inputMode="decimal"
+                    min={MIN_QTY}
+                    step="0.001"
+                    aria-label={`Quantity of ${l.ing?.ingredient_name}`}
+                    aria-invalid={!l.valid}
+                    value={l.quantity}
+                    onChange={(e) => setQuantity(l.ingredient_id, e.target.value)}
+                  />
+                  <span className="rcp-line__unit">{l.ing?.unit}</span>
+                </span>
+                <span className="rcp-line__cost">{l.valid ? formatPeso(l.cost) : "—"}</span>
+                <button
+                  type="button"
+                  className="ui-icon-btn ui-icon-btn--danger"
+                  aria-label={`Remove ${l.ing?.ingredient_name}`}
+                  onClick={() => setRows((r) => r.filter((x) => x.ingredient_id !== l.ingredient_id))}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p className="menu-subtle" role="status">
-            ⚠ With no ingredients, selling this item deducts no stock and its margin can't be calculated.
-          </p>
+          <div className="ui-state ui-state--compact">
+            <span className="ui-state__icon" aria-hidden="true"><ChefHat size={22} /></span>
+            <p className="ui-state__title">No ingredients yet</p>
+            <p className="ui-state__text">With no recipe, selling this item deducts no stock and its margin can't be calculated.</p>
+          </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "12px 0", flexWrap: "wrap" }}>
+        <div className="rcp-add">
           <select
-            className="menu-input" style={{ flex: "1 1 180px" }} value={addId}
-            onChange={(e) => setAddId(e.target.value)} aria-label="Ingredient to add"
+            className="ui-input rcp-add__select"
+            value={addId}
+            onChange={(e) => setAddId(e.target.value)}
+            aria-label="Ingredient to add"
           >
             <option value="">{addable.length ? "Add an ingredient…" : "No more ingredients to add"}</option>
             {addable.map((i) => (
               <option key={i.ingredient_id} value={i.ingredient_id}>{i.ingredient_name} ({i.unit})</option>
             ))}
           </select>
-          <input
-            className="menu-input" type="number" min={MIN_QTY} step="0.001" placeholder="Qty"
-            style={{ width: 96 }} value={addQty} aria-label="Quantity to add"
-            onChange={(e) => setAddQty(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLine(); } }}
-          />
-          <span>{byId.get(Number(addId))?.unit}</span>
-          <button type="button" className="menu-btn" onClick={addLine}>Add</button>
-        </div>
-        <p className="menu-subtle">
-          Quantities use each ingredient's own unit. New ingredients are created from Inventory → Add Item.
-        </p>
-
-        {error && <p className="error-text" role="alert">{error}</p>}
-
-        <div className="menu-modal-actions">
-          <button type="button" className="menu-btn" onClick={requestClose} disabled={save.isPending}>Cancel</button>
-          <button type="submit" className="menu-btn menu-btn-primary" disabled={!canSave}>
-            {save.isPending ? "Saving…" : "Save recipe"}
+          <span className="rcp-line__qty">
+            <input
+              className="ui-input ui-input--qty"
+              type="number"
+              inputMode="decimal"
+              min={MIN_QTY}
+              step="0.001"
+              placeholder="Qty"
+              value={addQty}
+              aria-label="Quantity to add"
+              onChange={(e) => setAddQty(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addLine(); } }}
+            />
+            <span className="rcp-line__unit">{byId.get(Number(addId))?.unit}</span>
+          </span>
+          <button type="button" className="ui-btn" onClick={addLine}>
+            <Plus size={16} aria-hidden="true" /> Add
           </button>
         </div>
-      </form>
-    </ModalShell>
+        <p className="ui-field__hint">
+          Quantities use each ingredient's own unit. New ingredients are created from Inventory → Add item.
+        </p>
+
+        {error && (
+          <p className="dash-alert" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -202,17 +240,21 @@ export default function RecipeModal({ item, onClose }) {
 
   const error = recipe.error || ingredients.error;
   return (
-    <ModalShell title={`Recipe: ${item.item_name}`} onClose={onClose}>
+    <Dialog title={`Recipe: ${item.item_name}`} subtitle={item.category || undefined} size="lg" onClose={onClose}>
       {error ? (
-        <>
-          <p className="error-text">Couldn't load the recipe. {error.message}</p>
-          <button type="button" className="menu-btn" onClick={() => { recipe.refetch(); ingredients.refetch(); }}>
+        <div className="ui-state ui-state--error" role="alert">
+          <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+          <p className="ui-state__title">Couldn't load the recipe</p>
+          <p className="ui-state__text">{error.message}</p>
+          <button type="button" className="ui-btn" onClick={() => { recipe.refetch(); ingredients.refetch(); }}>
             Try again
           </button>
-        </>
+        </div>
       ) : (
-        <p className="loading-text">Loading recipe…</p>
+        <div className="ui-skeleton" aria-busy="true" aria-label="Loading recipe">
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+        </div>
       )}
-    </ModalShell>
+    </Dialog>
   );
 }

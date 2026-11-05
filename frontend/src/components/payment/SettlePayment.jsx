@@ -10,15 +10,16 @@ export default function SettlePayment({ order }) {
   const settle = useSettleOrder();
   const [method, setMethod] = useState("cash");
   const [cashInput, setCashInput] = useState("");
+  const [refInput, setRefInput] = useState("");
   const [error, setError] = useState("");
   const total = Number(order.total_amount);
-  const ready = isPaymentReady(method, cashInput, total) && !settle.isPending;
+  const ready = isPaymentReady(method, cashInput, total, refInput) && !settle.isPending;
 
   async function confirm() {
     if (!ready) return;
     setError("");
     try {
-      const body = buildPaymentBody(method, cashInput, total);
+      const body = buildPaymentBody(method, cashInput, total, refInput);
       await settle.mutateAsync({ orderId: order.transaction_id, ...body });
       toast.success(
         body.amount_tendered !== undefined
@@ -36,7 +37,16 @@ export default function SettlePayment({ order }) {
         <span>Amount due</span>
         <strong>{formatPeso(total)}</strong>
       </div>
-      <PaymentPanel total={total} method={method} onMethodChange={setMethod} cashInput={cashInput} onCashChange={setCashInput} disabled={settle.isPending} />
+      <PaymentPanel 
+        total={total}
+        method={method}
+        onMethodChange={setMethod}
+        cashInput={cashInput}
+        onCashChange={setCashInput}
+        refInput={refInput}
+        onRefChange={setRefInput}
+        disabled={settle.isPending}
+      />
       {error && <p className="notice notice--error" role="alert">{error}</p>}
       <button type="submit" className="btn-solid pay-panel__submit" disabled={!ready}>
         {settle.isPending ? "Saving…" : "Confirm payment"}

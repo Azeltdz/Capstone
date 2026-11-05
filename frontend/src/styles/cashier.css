@@ -399,6 +399,20 @@
 .notice--info  { background: #eaf1fb; color: #1e4f8f; }
 
 /* ----- table order modal: header + scrolling body + pinned footer ----- */
+.table-modal__paysum {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0;
+  border-top: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
+  border-bottom: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
+  font-size: 0.875rem;
+}
+.table-modal__paysum > div { display: flex; justify-content: space-between; gap: 1rem; }
+.table-modal__paysum dt { opacity: 0.7; }
+.table-modal__paysum dd { margin: 0; font-weight: 500; }
+.table-modal__paysum .is-change dd { font-weight: 700; }
+
 .table-modal { max-width: 30rem; padding: 0; gap: 0; overflow: hidden; }
 .table-modal .modal-header { padding: 1.125rem 1.25rem 0.875rem; border-bottom: 1px solid #e2e5ea; }
 .table-modal__body {

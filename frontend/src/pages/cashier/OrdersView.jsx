@@ -180,13 +180,31 @@ function OrderDetailsModal({ orderId, onClose }) {
                     <span>{formatPeso(order.vat_amount)}</span>
                   </p>
                 )}
+
+                {!unpaid && (
+                  <dl className="table-modal__paysum" aria-label="Payment summary">
+                    {order.payment_method === "gcash" && order.payment_reference && (
+                      <div><dt>GCash ref.</dt><dd>{formatGcashRef(order.payment_reference)}</dd></div>
+                    )}
+                    {order.payment_method === "cash" && order.amount_tendered != null && (
+                      <>
+                        <div><dt>Cash received</dt><dd>{formatPeso(order.amount_tendered)}</dd></div>
+                        <div className="is-change">
+                          <dt>Change</dt>
+                          <dd>{formatPeso(calcChange(Number(order.amount_tendered), order.total_amount))}</dd>
+                        </div>
+                      </>
+                    )}
+                  </dl>
+                )}
+
                 <p className="table-modal__total">
                   <span>{order.items.reduce((sum, i) => sum + i.quantity, 0)} items · {unpaid ? "Amount due" : "Total"}</span>
                   <span>{formatPeso(order.total_amount)}</span>
                 </p>
               </div>
 
-              {unpaid && <SettleBox order={order} />}
+              {unpaid && <SettlePayment order={order} />}
             </>
           )}
         </div>

@@ -3,7 +3,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import toast from "react-hot-toast";
-import ModalShell from "../../../components/ModalShell";
+import { AlertTriangle, ImagePlus, Upload } from "lucide-react";
+import Dialog from "../../../components/Dialog";
 import { useCreateMenuItem, useUpdateMenuItem } from "../../../hooks/useMenuItems";
 import { imageSrc } from "../../../utils/image";
 
@@ -95,60 +96,94 @@ export default function ItemFormModal({ item, categories, onClose }) {
   const shownImage = preview ?? imageSrc(item?.image_url);
 
   return (
-    <ModalShell title={editing ? "Edit Menu Item" : "Add Menu Item"} width={520} onClose={requestClose}>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <label className="menu-field">
-          Name
-          <input className="menu-input" type="text" autoFocus aria-invalid={!!errors.item_name} {...register("item_name")} />
-          {errors.item_name && <span className="error-text" role="alert">{errors.item_name.message}</span>}
-        </label>
-
-        <label className="menu-field">
-          Category
-          <input className="menu-input" type="text" list="menu-categories" placeholder="Pick one or type a new one"
-                  aria-invalid={!!errors.category} {...register("category")} />
-          <datalist id="menu-categories">
-            {categories.map((c) => <option key={c} value={c} />)}
-          </datalist>
-          {errors.category && <span className="error-text" role="alert">{errors.category.message}</span>}
-        </label>
-
-        <label className="menu-field">
-          Price (₱)
-          <input className="menu-input" type="number" min="0.01" step="0.01"
-                  aria-invalid={!!errors.selling_price} {...register("selling_price")} />
-          {errors.selling_price && <span className="error-text" role="alert">{errors.selling_price.message}</span>}
-        </label>
-
-        <div className="menu-field">
-          Photo
-          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            {shownImage ? (
-              <img src={shownImage} alt="" width={64} height={64}
-                    style={{ objectFit: "cover", borderRadius: 8, background: "#f3f4f6" }} />
-            ) : (
-              <div aria-hidden="true" style={{ width: 64, height: 64, display: "grid", placeItems: "center", borderRadius: 8, background: "#f3f4f6", fontSize: 24 }}>🍽️</div>
-            )}
-            <input type="file" accept={ALLOWED_TYPES.join(",")} onChange={handleFile} aria-label="Photo" />
-          </div>
-          <span className="menu-subtle">JPEG, PNG, or WEBP, up to 5 MB.</span>
-          {fileError && <span className="error-text" role="alert">{fileError}</span>}
-        </div>
-
-        <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "8px 0" }}>
-          <input type="checkbox" {...register("is_available")} />
-          Show on the menu (cashiers can order it)
-        </label>
-
-        {serverError && <p className="error-text" role="alert">{serverError}</p>}
-
-        <div className="menu-modal-actions">
-          <button type="button" className="menu-btn" onClick={requestClose} disabled={isSubmitting}>Cancel</button>
-          <button type="submit" className="menu-btn menu-btn-primary" disabled={!dirty || isSubmitting}>
+    <Dialog
+      title={editing ? "Edit menu item" : "Add menu item"}
+      subtitle={editing ? item.item_name : "Add a dish cashiers can order."}
+      size="sm"
+      busy={isSubmitting}
+      onClose={requestClose}
+      onSubmit={handleSubmit(onSubmit)}
+      footer={
+        <>
+          <button type="button" className="ui-btn" onClick={requestClose} disabled={isSubmitting}>Cancel</button>
+          <button type="submit" className="ui-btn ui-btn--primary" disabled={!dirty || isSubmitting}>
             {isSubmitting ? "Saving…" : "Save"}
           </button>
+        </>
+      }
+    >
+      <div className="ui-form">
+        <label className="ui-field">
+          <span className="ui-field__label">Name</span>
+          <input className="ui-input" type="text" autoFocus aria-invalid={!!errors.item_name} {...register("item_name")} />
+          {errors.item_name && <span className="ui-field__error" role="alert">{errors.item_name.message}</span>}
+        </label>
+
+        <div className="ui-row">
+          <label className="ui-field">
+            <span className="ui-field__label">Category <span className="ui-field__hint">Optional</span></span>
+            <input
+              className="ui-input"
+              type="text"
+              list="menu-categories"
+              placeholder="Pick or type new"
+              aria-invalid={!!errors.category}
+              {...register("category")}
+            />
+            <datalist id="menu-categories">
+              {categories.map((c) => <option key={c} value={c} />)}
+            </datalist>
+            {errors.category && <span className="ui-field__error" role="alert">{errors.category.message}</span>}
+          </label>
+
+          <label className="ui-field">
+            <span className="ui-field__label">Price (₱)</span>
+            <input
+              className="ui-input"
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              step="0.01"
+              aria-invalid={!!errors.selling_price}
+              {...register("selling_price")}
+            />
+            {errors.selling_price && <span className="ui-field__error" role="alert">{errors.selling_price.message}</span>}
+          </label>
         </div>
-      </form>
-    </ModalShell>
+
+        <div className="ui-field">
+          <span className="ui-field__label">Photo <span className="ui-field__hint">Optional</span></span>
+          <div className="ui-upload">
+            <span className="ui-upload__preview" aria-hidden="true">
+              {shownImage ? <img src={shownImage} alt="" /> : <ImagePlus size={24} />}
+            </span>
+            <div className="ui-upload__text">
+              <label className="ui-btn ui-upload__btn">
+                <Upload size={16} aria-hidden="true" />
+                {shownImage ? "Replace photo" : "Upload photo"}
+                <input type="file" className="sr-only" accept={ALLOWED_TYPES.join(",")} onChange={handleFile} />
+              </label>
+              <span className="ui-field__hint">JPEG, PNG or WEBP, up to 5 MB.</span>
+            </div>
+          </div>
+          {fileError && <span className="ui-field__error" role="alert">{fileError}</span>}
+        </div>
+
+        <label className="ui-switch-row">
+          <span>
+            <span className="ui-switch-row__title">Show on the menu</span>
+            <span className="ui-switch-row__hint">Cashiers can order it.</span>
+          </span>
+          <input type="checkbox" role="switch" className="ui-switch" {...register("is_available")} />
+        </label>
+
+        {serverError && (
+          <p className="dash-alert" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{serverError}</span>
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

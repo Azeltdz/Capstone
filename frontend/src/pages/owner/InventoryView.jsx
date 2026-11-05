@@ -408,11 +408,11 @@ export default function InventoryView() {
                           {showBranchCol && <span className="inv-sub">{item.branch_name}</span>}
                         </td>
                         <td data-label="On hand">
-                          <span className={`inv-qty${low ? " is-low" : ""}`}>{item.quantity_on_hand}</span>{" "}
+                          <span className={`inv-qty${low ? " is-low" : ""}`}>{Math.round(item.quantity_on_hand)}</span>{" "}
                           <span className="inv-unit">{item.unit}</span>
                         </td>
                         <td data-label="Reorder level">
-                          {item.reorder_threshold} <span className="inv-unit">{item.unit}</span>
+                          {Math.round(item.reorder_threshold)} <span className="inv-unit">{item.unit}</span>
                         </td>
                         <td data-label="Stock level">
                           <span
@@ -438,7 +438,7 @@ export default function InventoryView() {
                             </button>
                             <button
                               type="button"
-                              className="inv-icon-btn"
+                              className="ui-icon-btn"
                               onClick={() => setHistoryItem(item)}
                               aria-label={`Stock history for ${item.ingredient_name}`}
                               title="History"
@@ -447,7 +447,7 @@ export default function InventoryView() {
                             </button>
                             <button
                               type="button"
-                              className="inv-icon-btn"
+                              className="ui-icon-btn"
                               onClick={() => openEdit(item)}
                               aria-label={`Set reorder level for ${item.ingredient_name}`}
                               title="Reorder level"
@@ -456,7 +456,7 @@ export default function InventoryView() {
                             </button>
                             <button
                               type="button"
-                              className="inv-icon-btn inv-icon-btn--danger"
+                              className="ui-icon-btn ui-icon-btn--danger"
                               onClick={() => {
                                 setFormError("");
                                 setDeleting(item);

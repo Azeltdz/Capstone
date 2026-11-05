@@ -8,7 +8,7 @@ const isConnectionError = (err) => /Connection terminated|ECONNRESET|ETIMEDOUT|t
 const GCASH_REF = /^[0-9]{13}$/;
 const mapRefError = (err) =>
   err?.code === '23505' && String(err.constraint).includes('uq_transactions_gcash_ref')
-    ? httpError(409, 'This GCash reference number was already used on another order')
+    ? httpError(400, 'This GCash reference number was already used on another order')
     : err;
 
 async function createOrderWithItems({

@@ -341,7 +341,7 @@ export default function TransactionsView() {
               value={formatPeso(s.vat_amount ?? 0)}
               change={
                 <span className="kpi-lines">
-                  <span>VATable {formatPeso(s.vatable_sales ?? 0)}</span><br></br>
+                  <span>VATable {formatPeso(s.vatable_sales ?? 0)}</span>
                   <span> Senior/PWD discounts {formatPeso(s.pwd_discount ?? 0)}</span>
                 </span>
               }
@@ -354,7 +354,7 @@ export default function TransactionsView() {
               value={formatPeso(s.unpaid_amount ?? 0)}
               change={
                 s.unpaid_count
-                  ? <span className="kpi-lines"><span>{s.unpaid_count} open</span><span> (Not counted as sales)</span></span>
+                  ? <span className="kpi-lines"><span>{s.unpaid_count} open</span><span>(Not counted as sales)</span></span>
                   : "No open bills"
               }
               changeType={s.unpaid_count ? "warn" : "up"}

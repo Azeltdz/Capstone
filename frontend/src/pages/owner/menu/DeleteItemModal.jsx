@@ -1,6 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import ModalShell from "../../../components/ModalShell";
+import { AlertTriangle, EyeOff, Trash2 } from "lucide-react";
+import Dialog from "../../../components/Dialog";
 import { useDeleteMenuItem, useUpdateMenuItem } from "../../../hooks/useMenuItems";
 
 export default function DeleteItemModal({ item, onClose }) {
@@ -34,24 +35,39 @@ export default function DeleteItemModal({ item, onClose }) {
   }
 
   return (
-    <ModalShell title="Delete menu item?" width={440} onClose={() => !busy && onClose()}>
-      <p>
-        <strong>{item.item_name}</strong> and its recipe will be removed. This can't be undone. Items with sales
-        history can't be deleted, but they can be hidden.
-      </p>
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <div className="menu-modal-actions">
-        <button type="button" className="menu-btn" onClick={onClose} disabled={busy}>Cancel</button>
-        {hasHistory ? (
-          <button type="button" className="menu-btn menu-btn-primary" onClick={hideInstead} disabled={busy}>
-            {hide.isPending ? "Hiding…" : "Hide from menu instead"}
-          </button>
-        ) : (
-          <button type="button" className="menu-btn menu-btn-danger" onClick={confirmDelete} disabled={busy} autoFocus>
-            {remove.isPending ? "Deleting…" : "Delete"}
-          </button>
+    <Dialog
+      title="Delete menu item?"
+      size="sm"
+      role="alertdialog"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="ui-btn" onClick={onClose} disabled={busy}>Cancel</button>
+          {hasHistory ? (
+            <button type="button" className="ui-btn ui-btn--primary" onClick={hideInstead} disabled={busy}>
+              <EyeOff size={16} aria-hidden="true" /> {hide.isPending ? "Hiding…" : "Hide from menu instead"}
+            </button>
+          ) : (
+            <button type="button" className="ui-btn ui-btn--danger" onClick={confirmDelete} disabled={busy} autoFocus>
+              <Trash2 size={16} aria-hidden="true" /> {remove.isPending ? "Deleting…" : "Delete"}
+            </button>
+          )}
+        </>
+      }
+    >
+      <div className="ui-form">
+        <p className="ui-message">
+          <strong>{item.item_name}</strong> and its recipe will be removed. This can't be undone. Items with sales
+          history can't be deleted, but they can be hidden.
+        </p>
+        {error && (
+          <p className="dash-alert" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
         )}
       </div>
-    </ModalShell>
+    </Dialog>
   );
 }

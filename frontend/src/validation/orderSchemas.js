@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toCents, calcChange } from "../utils/pricing";
+import { isValidGcashRef } from "./gcash";
 
 export const LIMITS = {
   guestsMin: 1,
@@ -65,15 +66,16 @@ export function validateCash(input, total) {
   return { amount, change: calcChange(amount, total) };
 }
 
-export function isPaymentReady(method, cashInput, total) {
+export function isPaymentReady(method, cashInput, total, refInput = "") {
   if (!(Number(total) > 0)) return false;
-  if (method === "gcash") return true;
+  if (method === "gcash") return isValidGcashRef(refInput);
   if (method !== "cash") return false;
   const r = validateCash(cashInput, total);
   return r.change !== undefined;
 }
 
-export function buildPaymentBody(method, cashInput, total) {
+export function buildPaymentBody(method, cashInput, total, refInput = "") {
+  if (method === "gcash") return { payment_method: "gcash", payment_reference: refInput };
   if (method !== "cash") return { payment_method: method };
   const r = validateCash(cashInput, total);
   return { payment_method: "cash", amount_tendered: r.amount };

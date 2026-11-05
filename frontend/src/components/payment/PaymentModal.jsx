@@ -9,15 +9,16 @@ import PaymentPanel from "./PaymentPanel";
 export default function PaymentModal({ total, title = "Collect payment", confirmLabel = "Confirm payment", busy = false, error = "", onConfirm, onClose }) {
   const [method, setMethod] = useState("cash");
   const [cashInput, setCashInput] = useState("");
+  const [refInput, setRefInput] = useState("");
   useModal(() => {
     if (!busy) onClose();
   });
 
-  const ready = isPaymentReady(method, cashInput, total) && !busy;
+  const ready = isPaymentReady(method, cashInput, total, refInput) && !busy;
 
   function submit(e) {
     e.preventDefault();
-    if (ready) onConfirm(buildPaymentBody(method, cashInput, total));
+    if (ready) onConfirm(buildPaymentBody(method, cashInput, total, refInput));
   }
 
   return (
@@ -35,7 +36,17 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
           <strong>{formatPeso(total)}</strong>
         </div>
 
-        <PaymentPanel total={total} method={method} onMethodChange={setMethod} cashInput={cashInput} onCashChange={setCashInput} disabled={busy} autoFocus />
+        <PaymentPanel
+          total={total}
+          method={method}
+          onMethodChange={setMethod}
+          cashInput={cashInput}
+          onCashChange={setCashInput}
+          refInput={refInput}
+          onRefChange={setRefInput}
+          disabled={busy}
+          autoFocus
+        />
 
         {error && <p className="notice notice--error" role="alert">{error}</p>}
 
