@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar } from "react-chartjs-2";
 import {
-  Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend,
+  Chart as ChartJS, CategoryScale, LinearScale, BarController,
+  LineController, BarElement, LineElement, PointElement, Tooltip, Legend,
 } from "chart.js";
 import { TrendingUp, TrendingDown, Minus, Package, AlertTriangle, X, ArrowRightLeft, Boxes } from "lucide-react";
 import { format, parseISO } from "date-fns";
@@ -11,7 +12,7 @@ import { useBranches } from "../../hooks/useBranches";
 import { useTrends, useProcurement, useBranchAnomalies, useRefreshForecasts, useAllocation } from "../../hooks/useAnalytics";
 import { useRecordTransfer, useTransferHistory } from "../../hooks/useTransfers";
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarController, LineController, BarElement, LineElement, PointElement, Tooltip, Legend);
 
 const COLOR_SELECTED = "#f59e0b"; // the day the owner clicked
 const COLOR_HIGH = "#3b82f6";     // above the moving average
