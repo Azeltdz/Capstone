@@ -1,4 +1,6 @@
+import { createPortal } from "react-dom";
 import { format } from "date-fns";
+import { X } from "lucide-react";
 import { useOrder } from "../../../hooks/useOrders";
 import { useModal } from "../../../hooks/useModal";
 import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
@@ -8,93 +10,98 @@ import { formatOrderNumber, formatPeso, ORDER_TYPE_LABELS, paymentLabel } from "
 export default function TransactionModal({ orderId, onClose }) {
   useModal(onClose);
   const { data: order, isLoading, error } = useOrder(orderId);
+  const unpaid = order?.payment_status === "unpaid";
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
+  // Rendered in <body> so the page's size container can't trap it.
+  return createPortal(
+    <div className="dash-modal" onClick={onClose}>
       <div
-        className="modal-card"
+        className="dash-modal__panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby="txn-modal-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="modal-header">
+        <header className="dash-modal__head">
           <div>
-            <h3 className="modal-title" id="txn-modal-title">Transaction {formatOrderNumber(orderId)}</h3>
-            {order && (
-              <div className="modal-subtitle">{format(new Date(order.transaction_at), "MMMM d, yyyy h:mm a")}</div>
-            )}
+            <h3 className="dash-modal__title" id="txn-modal-title">Transaction {formatOrderNumber(orderId)}</h3>
+            {order && <p className="dash-modal__sub">{format(new Date(order.transaction_at), "MMMM d, yyyy · h:mm a")}</p>}
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
-        </div>
+          <button type="button" className="dash-modal__close" onClick={onClose} aria-label="Close">
+            <X size={20} aria-hidden="true" />
+          </button>
+        </header>
 
-        {isLoading && <p className="loading-text">Loading transaction…</p>}
-        {error && <p className="error-text">Couldn't load this transaction. {error.message}</p>}
+        <div className="dash-modal__body txn-modal">
+          {isLoading && <p className="txn-modal__note">Loading transaction…</p>}
+          {error && <p className="dash-alert" role="alert"><span>Couldn't load this transaction. {error.message}</span></p>}
 
-        {order && (
-          <>
-            <dl className="modal-grid">
-              <div><dt>Branch</dt><dd>{order.branch_name}</dd></div>
-              <div><dt>Cashier</dt><dd>{order.cashier_name}</dd></div>
-              <div><dt>Type</dt><dd>{ORDER_TYPE_LABELS[order.order_type] ?? order.order_type}</dd></div>
-              <div>
-                <dt>Payment</dt>
-                <dd>{order.payment_status === "unpaid" ? "Not paid yet" : paymentLabel(order.payment_method)}</dd>
+          {order && (
+            <>
+              <div className="txn-modal__badges">
+                <StatusBadge kind="payment" value={order.payment_status} />
+                <StatusBadge kind="order" value={order.order_status} />
               </div>
-              <div>
-                <dt>Status</dt>
-                <dd>
-                  <StatusBadge kind="payment" value={order.payment_status} />{" "}
-                  <StatusBadge kind="order" value={order.order_status} />
-                </dd>
-              </div>
-              {order.table_number && <div><dt>Table</dt><dd>Table {order.table_number}</dd></div>}
-              {order.customer_name && <div><dt>Customer</dt><dd>{order.customer_name}</dd></div>}
-              {order.guest_count && <div><dt>Guests</dt><dd>{order.guest_count}</dd></div>}
-              {order.pwd_name && <div><dt>PWD</dt><dd>{order.pwd_name} · ID {order.pwd_id_number}</dd></div>}
-            </dl>
 
-            {order.items.length > 0 ? (
-              <div className="modal-items">
-                <div className="modal-items-head"><span>Item</span><span>Amount</span></div>
-                {order.items.map((it) => (
-                  <div className="modal-items-row" key={it.tx_item_id}>
-                    <span>
-                      {it.quantity}× {it.item_name}
-                      {it.note && <em className="receipt-item-note">Note: {it.note}</em>}
-                    </span>
-                    <span>{formatPeso(it.subtotal)}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="modal-muted">No item details available.</p>
-            )}
-
-            {order.vat_amount != null && (
-              <dl className="modal-grid">
-                <div><dt>Subtotal (VAT incl.)</dt><dd>{formatPeso(order.subtotal_amount)}</dd></div>
-                <div><dt>VATable sales</dt><dd>{formatPeso(order.vatable_sales)}</dd></div>
-                <div><dt>VAT 12%</dt><dd>{formatPeso(order.vat_amount)}</dd></div>
-                <div><dt>VAT-exempt sales</dt><dd>{formatPeso(order.vat_exempt_sales ?? 0)}</dd></div>
-                {Number(order.pwd_discount) > 0 && (
-                  <div><dt>PWD discount (20%)</dt><dd>−{formatPeso(order.pwd_discount)}</dd></div>
-                )}
+              <dl className="txn-facts">
+                <div><dt>Branch</dt><dd>{order.branch_name}</dd></div>
+                <div><dt>Cashier</dt><dd>{order.cashier_name}</dd></div>
+                <div><dt>Type</dt><dd>{ORDER_TYPE_LABELS[order.order_type] ?? order.order_type}</dd></div>
+                <div><dt>Payment</dt><dd>{unpaid ? "Not paid yet" : paymentLabel(order.payment_method)}</dd></div>
+                {order.table_number && <div><dt>Table</dt><dd>Table {order.table_number}</dd></div>}
+                {order.customer_name && <div><dt>Customer</dt><dd>{order.customer_name}</dd></div>}
+                {order.guest_count && <div><dt>Guests</dt><dd>{order.guest_count}</dd></div>}
+                {order.pwd_name && <div><dt>PWD</dt><dd>{order.pwd_name} · ID {order.pwd_id_number}</dd></div>}
               </dl>
-            )}
 
-            <div className="modal-total">
-              <span>{order.payment_status === "unpaid" ? "Amount due" : "Total"}</span>
-              <span>{formatPeso(order.total_amount)}</span>
-            </div>
-          </>
-        )}
+              {order.items.length > 0 ? (
+                <ul className="txn-items">
+                  {order.items.map((it) => (
+                    <li className="txn-items__row" key={it.tx_item_id}>
+                      <span>
+                        <span className="txn-items__name">
+                          <span className="txn-items__qty">{it.quantity}×</span> {it.item_name}
+                        </span>
+                        {it.pwd_applied && <em className="txn-items__tag">PWD</em>}
+                        {it.note && <em className="txn-items__note">Note: {it.note}</em>}
+                      </span>
+                      <span className="txn-items__amount">{formatPeso(it.subtotal)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="txn-modal__note">No item details available.</p>
+              )}
 
-        <div style={{ display: "flex", gap: 8 }}>
-          <PrintReceiptButton orderId={orderId} copy />
-          <button type="button" className="modal-done" onClick={onClose} autoFocus>Close</button>
+              <div className="txn-totals">
+                {order.vat_amount != null && (
+                  <>
+                    <p className="txn-totals__row"><span>Subtotal (VAT incl.)</span><span>{formatPeso(order.subtotal_amount)}</span></p>
+                    <p className="txn-totals__row"><span>VATable sales</span><span>{formatPeso(order.vatable_sales)}</span></p>
+                    <p className="txn-totals__row"><span>VAT 12%</span><span>{formatPeso(order.vat_amount)}</span></p>
+                    <p className="txn-totals__row"><span>VAT-exempt sales</span><span>{formatPeso(order.vat_exempt_sales ?? 0)}</span></p>
+                    {Number(order.pwd_discount) > 0 && (
+                      <p className="txn-totals__row"><span>PWD discount (20%)</span><span>−{formatPeso(order.pwd_discount)}</span></p>
+                    )}
+                  </>
+                )}
+                <p className="txn-totals__row txn-totals__row--total">
+                  <span>{unpaid ? "Amount due" : "Total"}</span>
+                  <span>{formatPeso(order.total_amount)}</span>
+                </p>
+              </div>
+            </>
+          )}
         </div>
+
+        <footer className="dash-modal__foot">
+          <div className="dash-modal__foot-start">
+            <PrintReceiptButton orderId={orderId} copy className="ui-btn" />
+          </div>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={onClose} autoFocus>Close</button>
+        </footer>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

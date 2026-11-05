@@ -42,7 +42,20 @@ function CartLine({ line, pwdOn, onQtyChange, onNoteChange, onTogglePwd }) {
           >
             <Minus size={18} aria-hidden="true" />
           </button>
-          <span className="cart-stepper__qty" aria-live="polite">{line.qty}</span>
+          <input
+            type="number"
+            className="cart-stepper__qty"
+            value={line.qty}
+            min="1"
+            max="99"
+            onChange={(e) => {
+              const qty = Number(e.target.value);
+              if (Number.isInteger(qty) && qty >= 1 && qty <= 99) {
+                onQtyChange(line, qty);
+              }
+            }}
+            aria-label={`Edit quantity of ${line.name}`}
+          />
           <button
             type="button"
             className="cart-stepper__btn"
@@ -179,7 +192,7 @@ export default function CartPanel({
             <label className="cart-pwd__toggle">
               <input type="checkbox" checked={pwd.enabled} onChange={(e) => onPwdChange({ enabled: e.target.checked })} />
               <span>
-                PWD discount
+                Senior/PWD Discount
                 <small>20% off, VAT-exempt</small>
               </span>
             </label>

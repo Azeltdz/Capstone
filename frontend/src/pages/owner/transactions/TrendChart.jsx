@@ -2,11 +2,15 @@ import { useMemo } from "react";
 import { Bar } from "react-chartjs-2";
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from "chart.js";
 import { format, parseISO } from "date-fns";
+import { AlertTriangle, BarChart3 } from "lucide-react";
 import { formatPeso, formatPesoWhole } from "../../../utils/format";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
+ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
 const TITLES = { hour: "Hourly", day: "Daily", month: "Monthly" };
+const GRID = "#e2e5ea";
+const MUTED = "#6b7280";
 
 function bucketLabel(key, granularity) {
   if (granularity === "hour") return format(new Date(2000, 0, 1, Number(key)), "h a");
@@ -37,6 +41,7 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        resizeDelay: 200,
         animation: false,
         interaction: { mode: "index", intersect: false },
         // Only a bar the cursor is actually over counts as a click.
@@ -50,10 +55,18 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
         plugins: {
           legend: {
             position: "top",
-            labels: { usePointStyle: true, boxWidth: 8 },
+            labels: { usePointStyle: true, boxWidth: 8, color: "#374151", font: { size: 12 } },
             onClick: (_event, item) => onSelectBranch(trend.branches[item.datasetIndex].branch_id),
           },
           tooltip: {
+            backgroundColor: "#ffffff",
+            titleColor: "#1a1a1a",
+            bodyColor: "#4b5563",
+            footerColor: "#1a1a1a",
+            borderColor: GRID,
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 10,
             callbacks: {
               label: (ctx) => `${ctx.dataset.label}: ${formatPeso(ctx.parsed.y ?? 0)}`,
               footer: (items) =>
@@ -62,31 +75,54 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
           },
         },
         scales: {
-          x: { stacked: true, grid: { display: false } },
-          y: { stacked: true, beginAtZero: true, grid: { color: "#eee" }, ticks: { callback: (v) => formatPesoWhole(v) } },
+          x: {
+            stacked: true,
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: MUTED, font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
+          },
+          y: {
+            stacked: true,
+            beginAtZero: true,
+            grid: { color: GRID, drawTicks: false },
+            border: { display: false },
+            ticks: { color: MUTED, font: { size: 11 }, maxTicksLimit: 6, callback: (v) => formatPesoWhole(v) },
+          },
         },
       },
     };
   }, [trend, colors, selectedBranchId, onSelectBranch]);
 
   return (
-    <div className="panel">
-      <h3 className="panel-title">📊 Sales per Branch — {TITLES[trend?.granularity] ?? ""} Trend</h3>
-      <p className="panel-hint">Click a bar or legend item to filter the page by that branch.</p>
+    <section className="panel" aria-labelledby="txn-trend-title">
+      <div className="panel-header-row">
+        <h3 className="panel-title panel-title-icon" id="txn-trend-title">
+          <span className="panel-icon" aria-hidden="true"><BarChart3 size={16} /></span>
+          Sales per branch
+        </h3>
+        {trend && <span className="panel-chip">{TITLES[trend.granularity] ?? ""}</span>}
+      </div>
+      <p className="panel-sub">Tap a bar or a legend item to filter the page by that branch.</p>
 
       {isLoading && <div className="skeleton skeleton-chart" />}
 
       {error && !trend && (
-        <div>
-          <p className="error-text">Couldn't load the chart. {error.message}</p>
-          <button type="button" className="btn-outline" onClick={onRetry}>Try again</button>
+        <div className="dash-empty" role="alert">
+          <AlertTriangle size={28} aria-hidden="true" />
+          <p>Couldn't load the chart. {error.message}</p>
+          <button type="button" className="ui-btn" onClick={onRetry}>Try again</button>
         </div>
       )}
 
-      {trend && !chart && <p className="loading-text">No sales in this period.</p>}
+      {trend && !chart && (
+        <div className="dash-empty">
+          <BarChart3 size={28} aria-hidden="true" />
+          <p>No sales in this period.</p>
+        </div>
+      )}
 
       {chart && (
-        <div className="trend-chart-rc" style={{ width: "100%", height: 280 }}>
+        <div className="chart-box txn-chart">
           <Bar
             data={chart.data}
             options={chart.options}
@@ -97,6 +133,6 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
           />
         </div>
       )}
-    </div>
+    </section>
   );
 }

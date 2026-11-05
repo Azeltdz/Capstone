@@ -1,13 +1,19 @@
 import { useState } from "react";
 import { format } from "date-fns";
-import ModalShell from "../../../components/ModalShell";
+import { AlertTriangle, ChevronLeft, ChevronRight, History as HistoryIcon } from "lucide-react";
+import Dialog from "../../../components/Dialog";
 import { useMovements } from "../../../hooks/useInventory";
 import { formatOrderNumber } from "../../../utils/format";
 
+// label + chip colour for each kind of stock change
 const TYPES = {
-  opening: ["Opening balance", "badge-cash"], sale: ["Sale", "badge-card"], restock: ["Delivery", "badge-good"],
-  spoilage: ["Spoilage", "badge-flag"], adjustment: ["Stock count", "badge-warn"],
-  transfer_out: ["Transfer out", "badge-warn"], transfer_in: ["Transfer in", "badge-good"],
+  opening: ["Opening balance", "neutral"],
+  sale: ["Sale", "info"],
+  restock: ["Delivery", "ok"],
+  spoilage: ["Spoilage", "bad"],
+  adjustment: ["Stock count", "warn"],
+  transfer_out: ["Transfer out", "warn"],
+  transfer_in: ["Transfer in", "ok"],
 };
 
 export default function MovementsModal({ item, onClose }) {
@@ -15,49 +21,72 @@ export default function MovementsModal({ item, onClose }) {
   const { data, isLoading, error, refetch } = useMovements(item.inventory_id, page);
 
   return (
-    <ModalShell title="Stock history" subtitle={`${item.ingredient_name}${item.branch_name ? ` · ${item.branch_name}` : ""}`} width={720} onClose={onClose}>
-      {isLoading && <p className="loading-text">Loading history…</p>}
-      {error && !data && (
-        <p className="error-text">
-          Couldn't load history. {error.message}{" "}
-          <button type="button" className="btn-text" onClick={() => refetch()}>Try again</button>
-        </p>
+    <Dialog
+      title="Stock history"
+      subtitle={`${item.ingredient_name}${item.branch_name ? ` · ${item.branch_name}` : ""}`}
+      size="lg"
+      onClose={onClose}
+      footer={
+        data && data.rows.length > 0 ? (
+          <>
+            <span className="dash-modal__foot-start inv-page">Page {page} of {data.page_count}</span>
+            <button type="button" className="ui-btn" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <ChevronLeft size={16} aria-hidden="true" /> Newer
+            </button>
+            <button type="button" className="ui-btn" disabled={page >= data.page_count} onClick={() => setPage((p) => p + 1)}>
+              Older <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </>
+        ) : undefined
+      }
+    >
+      {isLoading && (
+        <div className="ui-skeleton" aria-busy="true" aria-label="Loading history">
+          {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+        </div>
       )}
 
-      {data && (
-        <>
-          <div className="table-wrap" style={{ maxHeight: 380, overflowY: "auto" }}>
-            <table className="data-table">
-              <thead>
-                <tr><th>When</th><th>Type</th><th>Change</th><th>Balance</th><th>By</th><th>Note</th></tr>
-              </thead>
-              <tbody>
-                {data.rows.map((m) => {
-                  const [label, badge] = TYPES[m.movement_type] ?? [m.movement_type, ""];
-                  const d = m.quantity_delta;
-                  return (
-                    <tr key={m.movement_id}>
-                      <td>{format(new Date(m.created_at), "MMM d, h:mm a")}</td>
-                      <td><span className={`badge ${badge}`}>{label}</span></td>
-                      <td className={d < 0 ? "red-text" : d > 0 ? "green-text" : ""}>
-                        {d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)} {item.unit}
-                      </td>
-                      <td>{m.quantity_after} {item.unit}</td>
-                      <td>{m.performed_by_name ?? (m.movement_type === "opening" ? "System" : "—")}</td>
-                      <td>{m.reference_type === "transaction" ? `Order ${formatOrderNumber(m.reference_id)}` : m.reason || "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="pagination-controls">
-            <button type="button" className="btn-outline btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>‹ Newer</button>
-            <span className="pagination-page">Page {page} of {data.page_count}</span>
-            <button type="button" className="btn-outline btn-sm" disabled={page >= data.page_count} onClick={() => setPage((p) => p + 1)}>Older ›</button>
-          </div>
-        </>
+      {error && !data && (
+        <div className="ui-state ui-state--error" role="alert">
+          <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+          <p className="ui-state__title">Couldn't load history</p>
+          <p className="ui-state__text">{error.message}</p>
+          <button type="button" className="ui-btn" onClick={() => refetch()}>Try again</button>
+        </div>
       )}
-    </ModalShell>
+
+      {data && data.rows.length === 0 && (
+        <div className="ui-state">
+          <span className="ui-state__icon" aria-hidden="true"><HistoryIcon size={22} /></span>
+          <p className="ui-state__title">No stock changes yet</p>
+          <p className="ui-state__text">Deliveries, counts, spoilage and sales will show up here.</p>
+        </div>
+      )}
+
+      {data && data.rows.length > 0 && (
+        <ul className="hist-list">
+          {data.rows.map((m) => {
+            const [label, variant] = TYPES[m.movement_type] ?? [m.movement_type, "neutral"];
+            const d = m.quantity_delta;
+            const by = m.performed_by_name ?? (m.movement_type === "opening" ? "System" : null);
+            const note = m.reference_type === "transaction" ? `Order ${formatOrderNumber(m.reference_id)}` : m.reason;
+            return (
+              <li className="hist-item" key={m.movement_id}>
+                <span className={`ui-chip ui-chip--${variant}`}>{label}</span>
+                <span className={`hist-delta${d > 0 ? " is-up" : d < 0 ? " is-down" : ""}`}>
+                  {d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)} {item.unit}
+                </span>
+                <span className="hist-meta">
+                  {format(new Date(m.created_at), "MMM d, h:mm a")}
+                  {by ? ` · ${by}` : ""}
+                </span>
+                <span className="hist-balance">Balance {m.quantity_after} {item.unit}</span>
+                {note && <span className="hist-note">{note}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Dialog>
   );
 }

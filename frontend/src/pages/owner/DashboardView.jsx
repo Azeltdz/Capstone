@@ -516,7 +516,6 @@ export default function DashboardView() {
           {customOpen && (
             <div className="dash-range" role="group" aria-label="Custom date range">
               <label className="dash-range__field">
-                <span>From</span>
                 <input
                   type="date"
                   value={customFrom}

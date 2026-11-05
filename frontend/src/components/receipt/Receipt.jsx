@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { formatOrderNumber, formatPeso, ORDER_TYPE_LABELS, paymentLabel } from "../../utils/format";
+import { formatGcashRef } from "../../validation/gcash";
 
 const row = { display: "flex", justifyContent: "space-between", gap: 8 };
 const rule = { border: 0, borderTop: "1px dashed #000", margin: "6px 0" };
@@ -66,6 +67,15 @@ export default function Receipt({ receipt, copy = false, ref }) {
       <div style={{ ...row, fontWeight: "bold", fontSize: 14 }}>
         <span>{isPaid ? "TOTAL" : "AMOUNT DUE"}</span><span>{formatPeso(total)}</span>
       </div>
+      {isPaid && r.amount_tendered != null && (
+        <>
+          <div style={row}><span>Cash</span><span>{formatPeso(r.amount_tendered)}</span></div>
+          <div style={{ ...row}}>
+            <span>Change</span>
+            <span>{formatPeso(r.change_amount ?? round2(Number(r.amount_tendered) - total))}</span>
+          </div>
+        </>
+      )}
       <div style={row}><span>Items</span><span>{itemCount}</span></div>
 
       {hasVat && (
@@ -79,14 +89,8 @@ export default function Receipt({ receipt, copy = false, ref }) {
 
       <hr style={rule} />
       <div style={row}><span>Payment</span><span>{isPaid ? paymentLabel(r.payment_method) : "UNPAID"}</span></div>
-      {isPaid && r.amount_tendered != null && (
-        <>
-          <div style={row}><span>Cash received</span><span>{formatPeso(r.amount_tendered)}</span></div>
-          <div style={{ ...row, fontWeight: "bold" }}>
-            <span>Change</span>
-            <span>{formatPeso(r.change_amount ?? round2(Number(r.amount_tendered) - total))}</span>
-          </div>
-        </>
+      {isPaid && r.payment_reference && (
+        <div style={row}><span>GCash Ref.</span><span>{formatGcashRef(r.payment_reference)}</span></div>
       )}
       {hasPwd && (
         <>

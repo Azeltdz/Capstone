@@ -5,10 +5,15 @@ const httpError = (statusCode, message) => Object.assign(new Error(message), { s
 const round2 = (n) => Math.round(n * 100) / 100;
 const round3 = (n) => Math.round(n * 1000) / 1000;
 const isConnectionError = (err) => /Connection terminated|ECONNRESET|ETIMEDOUT|timeout/i.test(err?.message ?? '');
+const GCASH_REF = /^[0-9]{13}$/;
+const mapRefError = (err) =>
+  err?.code === '23505' && String(err.constraint).includes('uq_transactions_gcash_ref')
+    ? httpError(409, 'This GCash reference number was already used on another order')
+    : err;
 
 async function createOrderWithItems({
   branch_id, cashier_id, table_id, order_type, payment_method, payment_status = 'paid',
-  customer_name, guest_count, items, pwd, amount_tendered,
+  customer_name, guest_count, items, pwd, amount_tendered, payment_reference,
 }) {
   const isPaid = payment_status === 'paid';
   const client = await pool.connect();
@@ -70,6 +75,10 @@ async function createOrderWithItems({
     const tendered = isPaid && payment_method === 'cash' && amount_tendered != null ? round2(Number(amount_tendered)) : null;
     if (tendered !== null && tendered < total_amount) {
       throw httpError(400, `Cash received (₱${tendered.toFixed(2)}) is less than the total (₱${total_amount.toFixed(2)})`);
+    }
+    const reference = isPaid && payment_method === 'gcash' ? String(payment_reference ?? '') : null;
+    if (reference !== null && !GCASH_REF.test(reference)) {
+      throw httpError(400, 'GCash reference number must be exactly 13 digits');
     }
     // 3. Stock: one query for every recipe line, one to lock the stock rows, one to deduct
     const { rows: recipe } = await client.query(
@@ -147,8 +156,8 @@ async function createOrderWithItems({
       `INSERT INTO transactions
           (branch_id, cashier_id, table_id, order_type, status, order_status, total_amount, payment_method,
             customer_name, guest_count, subtotal_amount, vatable_sales, vat_amount, vat_exempt_sales,
-            pwd_discount, pwd_name, pwd_id_number, paid_at, amount_tendered, transaction_at)
-        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW())
+            pwd_discount, pwd_name, pwd_id_number, paid_at, amount_tendered, payment_reference, transaction_at)
+        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW())
        RETURNING *`,
       [
         branch_id, cashier_id, order_type === 'dine-in' ? table_id : null, order_type,
@@ -156,7 +165,7 @@ async function createOrderWithItems({
         customer_name || null, guest_count || null,
         totals.subtotal, totals.vatableSales, totals.vatAmount, totals.vatExemptSales,
         totals.pwdDiscount, pwdName, pwdId,
-        isPaid ? new Date() : null, tendered,
+        isPaid ? new Date() : null, tendered, reference,
       ]
     );
 
@@ -207,7 +216,7 @@ async function createOrderWithItems({
     } catch {
       destroy = true;
     }
-    throw err;
+    throw mapRefError(err);
   } finally {
     client.release(destroy);
   }
@@ -271,17 +280,27 @@ async function getOrderById(id) {
   return rows[0] ?? null;
 }
 
-async function settleOrder({ id, payment_method, amount_tendered = null, branch_id = null }) {
+async function settleOrder({ id, payment_method, amount_tendered = null, payment_reference = null, branch_id = null }) {
   const tendered = payment_method === 'cash' && amount_tendered != null ? round2(Number(amount_tendered)) : null;
-  const { rows } = await pool.query(
-    `UPDATE transactions
-        SET status = 'paid', payment_method = $2::text, paid_at = NOW(), amount_tendered = $4::numeric
-      WHERE transaction_id = $1 AND status = 'unpaid'
-        AND ($3::int IS NULL OR branch_id = $3)
-        AND ($4::numeric IS NULL OR $4::numeric >= total_amount)
-      RETURNING transaction_id`,
-    [id, payment_method, branch_id, tendered]
-  );
+  const reference = payment_method === 'gcash' ? String(payment_reference ?? '') : null;
+  if (payment_method === 'gcash' && !GCASH_REF.test(reference)) {
+    throw httpError(400, 'GCash reference number must be exactly 13 digits');
+  }
+  let rows;
+  try {
+    ({ rows } = await pool.query(
+      `UPDATE transactions
+          SET status = 'paid', payment_method = $2::text, paid_at = NOW(), amount_tendered = $4::numeric,
+              payment_reference = $5::text
+        WHERE transaction_id = $1 AND status = 'unpaid'
+          AND ($3::int IS NULL OR branch_id = $3)
+          AND ($4::numeric IS NULL OR $4::numeric >= total_amount)
+        RETURNING transaction_id`,
+      [id, payment_method, branch_id, tendered, reference]
+    ));
+  } catch (err) {
+    throw mapRefError(err);
+  }
   if (rows.length) return getOrderById(id);
 
   const { rows: found } = await pool.query(
@@ -291,7 +310,7 @@ async function settleOrder({ id, payment_method, amount_tendered = null, branch_
   if (!found.length || (branch_id && found[0].branch_id !== branch_id)) throw httpError(404, 'Order not found');
   if (found[0].status === 'paid') throw httpError(409, 'Order is already paid');
   if (found[0].status === 'unpaid') {
-    throw httpError(400, `Cash received (₱${tendered.toFixed(2)}) is less than the total (₱${Number(found[0].total_amount).toFixed(2)})`);
+    throw httpError(400, `Cash received (₱${(tendered ?? 0).toFixed(2)}) is less than the total (₱${Number(found[0].total_amount).toFixed(2)})`);
   }
   throw httpError(409, 'This order cannot be paid');
 }

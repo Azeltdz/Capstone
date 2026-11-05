@@ -11,6 +11,7 @@ import SettlePayment from "../../../components/payment/SettlePayment";
 import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
 import { formatOrderNumber, formatPeso, paymentLabel } from "../../../utils/format";
 import { calcChange } from "../../../utils/pricing";
+import { formatGcashRef } from "../../../validation/gcash";
 
 export default function TableOrderModal({ table, onClose }) {
   const [confirmClear, setConfirmClear] = useState(false);
@@ -125,6 +126,9 @@ export default function TableOrderModal({ table, onClose }) {
                 {!unpaid && (
                   <dl className="placed-figures">
                     <div><dt>Paid by</dt><dd>{paymentLabel(order.payment_method)}</dd></div>
+                    {order.payment_reference && (
+                      <div><dt>GCash ref.</dt><dd>{formatGcashRef(order.payment_reference)}</dd></div>
+                    )}
                     {tendered !== null && <div><dt>Cash received</dt><dd>{formatPeso(tendered)}</dd></div>}
                     {tendered !== null && (
                       <div className="placed-change">

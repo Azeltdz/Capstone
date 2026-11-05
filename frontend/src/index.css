@@ -23,40 +23,6 @@
   margin-bottom: 1.25rem;
 }
 
-/* .orders-header is the same layout as .view-header (used by the Orders screen) */
-.view-header,
-.orders-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-}
-
-.view-filters,
-.orders-filters {
-  display: flex;
-  gap: 0.625rem;
-  flex-wrap: wrap;
-}
-/* Sortable column headers */
-.sort-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-weight: 600;
-  color: inherit;
-  cursor: pointer;
-}
-.sort-arrow { font-size: 10px; color: #999; }
-.sort-btn.sort-active .sort-arrow { color: #2f6fd6; }
-.sort-btn.sort-active { color: #2f6fd6; }
-
 /* Row interactions */
 .data-table tbody tr.row-clickable {
   cursor: pointer;
@@ -101,7 +67,6 @@
   box-shadow: 0 0 0 0.1875rem rgba(74, 144, 217, 0.15);
 }
 
-.table-panel { display: flex; flex-direction: column; gap: 12px; }
 .table-toolbar {
   display: flex;
   align-items: center;

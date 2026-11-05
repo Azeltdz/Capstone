@@ -8,10 +8,11 @@ const validate = (req, res, next) => {
 
 const MAX_ID = 2147483647;
 const MAX_CASH = 9999999.99;
-// Plain text only: no control characters and no angle brackets (React escapes output; this is a second layer).
 const SAFE_TEXT = /^[^\u0000-\u001F\u007F<>]*$/;
 const ID_TEXT = /^[A-Za-z0-9][A-Za-z0-9\-/ ]*$/;
-// A peso amount: a finite number > 0, at most 2 decimals, within a sane limit.
+const GCASH_REF = /^[0-9]{13}$/;
+const stripRef = (v) => (typeof v === 'string' ? v.replace(/[\s-]/g, '') : v);
+
 const isPesoAmount = (v) =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_CASH &&
   Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
@@ -46,6 +47,18 @@ const placeOrderRules = [
     if (!isPesoAmount(value)) throw new Error('amount_tendered must be a peso amount up to 9,999,999.99 with at most 2 decimals');
     return true;
   }),
+  // GCash reference number: required (13 digits) for a paid GCash order, not allowed otherwise.
+  body('payment_reference')
+    .customSanitizer(stripRef)
+    .custom((value, { req }) => {
+      const gcashPaid = req.body.payment_status !== 'unpaid' && req.body.payment_method === 'gcash';
+      if (gcashPaid) {
+        if (typeof value !== 'string' || !GCASH_REF.test(value)) throw new Error('GCash reference number must be exactly 13 digits');
+        return true;
+      }
+      if (value !== undefined && value !== null && value !== '') throw new Error('payment_reference is only for GCash payments');
+      return true;
+    }),
   // Customer name is optional everywhere.
   body('customer_name').optional({ values: 'falsy' }).isString().withMessage('customer_name must be text')
     .bail().trim().isLength({ max: 100 }).withMessage('customer_name must be 100 characters or fewer')
@@ -84,6 +97,16 @@ const settlePaymentRules = [
     if (!isPesoAmount(value)) throw new Error('amount_tendered must be a peso amount up to 9,999,999.99 with at most 2 decimals');
     return true;
   }),
+  body('payment_reference')
+    .customSanitizer(stripRef)
+    .custom((value, { req }) => {
+      if (req.body.payment_method === 'gcash') {
+        if (typeof value !== 'string' || !GCASH_REF.test(value)) throw new Error('GCash reference number must be exactly 13 digits');
+        return true;
+      }
+      if (value !== undefined && value !== null && value !== '') throw new Error('payment_reference is only for GCash payments');
+      return true;
+    }),
   validate,
 ];
 

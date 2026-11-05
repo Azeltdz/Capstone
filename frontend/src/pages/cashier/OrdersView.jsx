@@ -7,7 +7,9 @@ import StatusBadge from "../../components/StatusBadge";
 import { useDebounce } from "../../hooks/useDebounce";
 import PrintReceiptButton from "../../components/receipt/PrintReceiptButton";
 import { formatOrderNumber, formatPeso, initialsOf, manilaToday, paymentLabel } from "../../utils/format";
-import SettleBox from "../../components/payment/SettleBox";
+import SettlePayment from "../../components/payment/SettlePayment";
+import { calcChange } from "../../utils/pricing";
+import { formatGcashRef } from "../../validation/gcash";
 import Pagination from "../../components/Pagination";
 
 const TYPE_META = {
@@ -182,18 +184,6 @@ function OrderDetailsModal({ orderId, onClose }) {
                   <span>{order.items.reduce((sum, i) => sum + i.quantity, 0)} items · {unpaid ? "Amount due" : "Total"}</span>
                   <span>{formatPeso(order.total_amount)}</span>
                 </p>
-                {!unpaid && order.amount_tendered != null && (
-                  <>
-                    <p className="table-modal__line">
-                      <span>Cash received</span>
-                      <span>{formatPeso(order.amount_tendered)}</span>
-                    </p>
-                    <p className="table-modal__line">
-                      <span>Change</span>
-                      <span>{formatPeso(changeFor(order))}</span>
-                    </p>
-                  </>
-                )}
               </div>
 
               {unpaid && <SettleBox order={order} />}
