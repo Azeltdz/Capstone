@@ -30,8 +30,8 @@ export default function TableTile({ table: t, onClick, disabled = false }) {
           <span className="tt-mid">
             <span className="tt-id">
               <span className="tt-name">Table {t.table_number}</span>
-              {t.seats_left > 0 && <span className="tt-chip tt-chip--free">{t.seats_left} seats free</span>}
-              {t.party_count > 1 && <span className="tt-chip">{t.party_count} parties</span>}
+              {t.seats_left > 0 && <span className="tt-chip tt-chip--free">{t.seats_left} Seats Free</span>}
+              {t.party_count > 1 && <span className="tt-chip">{t.party_count} Parties</span>}
             </span>
             {t.seated_guests ? (
               <span className="tt-guests" title={`${t.seated_guests} guests`}>

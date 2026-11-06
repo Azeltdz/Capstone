@@ -308,6 +308,47 @@
 .ui-stepper__unit { padding: 0 0.75rem 0 0.5rem; font-size: var(--fs-sm); color: var(--text-secondary); }
 .ui-stepper > .ui-stepper__input:first-child { border-inline-start: 0; }
 
+/* input with a prefix or suffix (units, currency) */
+.ui-affix {
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+  border: 1px solid var(--ui-line-strong);
+  border-radius: 0.625rem;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+.ui-affix:focus-within { border-color: var(--navy); outline: 3px solid var(--blue-accent); outline-offset: 1px; }
+.ui-affix.has-error { border-color: #c0392b; }
+.ui-affix__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0.75rem;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1rem; /* 16px: no iOS zoom */
+}
+.ui-affix__input::placeholder { color: #6b7280; opacity: 1; }
+.ui-affix__prefix { display: grid; place-items: center; padding-left: 0.75rem; color: var(--text-secondary); font-weight: 600; }
+.ui-affix__prefix + .ui-affix__input { padding-left: 0.375rem; }
+.ui-affix__suffix {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 0 0.75rem;
+  border-left: 1px solid var(--ui-line);
+  background: #f4f6fb;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.ui-input[type="date"] { color-scheme: light; }
+
 /* =====================================================================
    Page: Staff
    ===================================================================== */
@@ -415,7 +456,6 @@
 .br-tbl__seats { display: flex; align-items: center; gap: 0.5rem; color: var(--text-secondary); }
 .br-tbl__seats .ui-input { height: 2.25rem; }
 
-
 /* =====================================================================
    Page: Settings
    ===================================================================== */
@@ -456,9 +496,74 @@
 .security-row:last-child { border-bottom: none; }
 
 /* =====================================================================
+   Page: Settings
+   ===================================================================== */
+.content:has(> .set-page) { padding: 0.75rem 1rem 1.5rem; }
+
+.set-page {
+  container: set / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  min-width: 0;
+}
+.set-skeleton { height: 11rem; margin-bottom: 0.75rem; border-radius: 0.875rem; }
+
+/* each section: description on the left, form card on the right (stacked until the container is wide) */
+.set-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; padding: 1.25rem 0; border-top: 1px solid var(--ui-line); }
+.set-section:first-child { padding-top: 0.25rem; border-top: 0; }
+.set-section__intro { display: flex; flex-direction: column; gap: 0.375rem; }
+.set-section__head { display: flex; align-items: center; gap: 0.625rem; }
+.set-section__title { margin: 0; font-size: var(--fs-md); font-weight: 700; }
+.set-section__text { margin: 0; max-width: 40ch; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-secondary); }
+
+.set-card { gap: 1rem; }
+.set-form { display: flex; flex-direction: column; gap: 1rem; }
+.set-group { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.set-group + .set-group { padding-top: 1rem; border-top: 1px solid #eef0f3; }
+.set-group__title { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: #374151; }
+.set-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.875rem 1rem; }
+.set-branch { max-width: 20rem; }
+
+/* save row */
+.set-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; padding-top: 0.875rem; border-top: 1px solid var(--ui-line); }
+.set-dirty { display: inline-flex; align-items: center; gap: 0.375rem; margin-right: auto; font-size: var(--fs-sm); font-weight: 600; color: #7a5200; opacity: 0; transition: opacity 0.15s ease; }
+.set-dirty.is-on { opacity: 1; }
+.set-dirty.is-on::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #e08a1e; }
+
+/* receipt preview */
+.set-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 1.25rem; align-items: start; }
+.set-preview { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
+.set-preview__label { margin: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--text-secondary); }
+.set-receipt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem;
+  border: 1px dashed var(--ui-line-strong);
+  border-radius: 0.75rem;
+  background: #fffdf8;
+  color: #111;
+  font-family: "Courier New", monospace;
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.set-receipt__name { font-size: var(--fs-md); overflow-wrap: anywhere; }
+.set-receipt hr { margin: 0.25rem 0; border: 0; border-top: 1px dashed #9ca3af; }
+.set-receipt__row { display: flex; justify-content: space-between; gap: 0.5rem; text-align: left; }
+.set-receipt__row--total { font-weight: 700; }
+.set-receipt__footer { overflow-wrap: anywhere; }
+
+/* security list */
+.set-list { margin: 0; padding: 0; list-style: none; }
+.set-list__row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.625rem 0; border-top: 1px solid #eef0f3; font-size: var(--fs-base); }
+.set-list__row:first-child { padding-top: 0; border-top: 0; }
+
+/* =====================================================================
    Container + media queries (kept at the bottom, grouped by page)
    ===================================================================== */
-
 /* ----- Food costing ----- */
 /* table becomes cards when the page area is narrow (follows the container, not the screen) */
 @container cost (max-width: 48rem) {
@@ -499,7 +604,6 @@
   .cost-table .cost-td--actions { width: auto; padding-top: 0.5rem; }
   .cost-actions .ui-btn { width: 100%; height: 2.5rem; }
 }
-
 /* narrow: search takes its own row, filters fill the next one as a 2-column grid */
 @container cost (max-width: 40rem) {
   .cost-toolbar .pos-search { flex-basis: 100%; max-width: none; }
@@ -599,12 +703,23 @@
   .staff-muted { width: 100%; text-align: center; }
 }
 
+/* ----- Settings ----- */
+/* the description sits beside the form once the page area is wide enough (follows the container) */
+@container set (min-width: 52rem) {
+  .set-section { grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: 1.75rem; }
+  .set-section__intro { position: sticky; top: calc(var(--topbar-h) + 1rem); align-self: start; }
+}
+
 @media (max-width: 47.99rem) {
   .content:has(> .cost-page),
-  .content:has(> .ana) { padding: 0.5rem 0.625rem 1rem; }
+  .content:has(> .ana),
+  .content:has(> .staff-page),
+  .content:has(> .br-page),
+  .content:has(> .set-page) { padding: 0.5rem 0.625rem 1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cost-row, .cost-tab, .cost-tab::after, .cost-tab__icon { transition: none; }
-  .ana-panel, .ana-row { transition: none; }
+  .cost-row, .cost-tab, .cost-tab::after, .cost-tab__icon, 
+  .ana-panel, .ana-row, 
+  .ui-affix, .set-dirty { transition: none; }
 }

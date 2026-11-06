@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { addDays, format, parseISO } from "date-fns";
 import {
   AlertTriangle, ArrowUpDown, Banknote, CalendarDays, Clock, CreditCard, Download, FilterX, Percent,
-  Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Plus
+  Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Plus, FileText
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import { useBranches } from "../../hooks/useBranches";
@@ -87,15 +87,16 @@ export default function TransactionsView() {
   const [pageSize, setPageSize] = useState(10);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [showExport, setShowExport] = useState(false);
+  const [showExpense, setShowExpense] = useState(false);
   const today = manilaToday();
   const [customOpen, setCustomOpen] = useState(false);
-  const [showExpense, setShowExpense] = useState(false);
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
 
   const search = useDebounce(searchInput.trim(), 300);
 
   const { data: branches = [] } = useBranches();
+  const activeBranches = useMemo(() => branches.filter((b) => b.is_active), [branches]);
   const colors = useMemo(() => buildBranchColors(branches), [branches]);
 
   const customActive = customOpen;
@@ -407,13 +408,17 @@ export default function TransactionsView() {
               </select>
             </label>
 
-            {/* No action yet. Wire an onClick here when expenses are built. */}
-            <button type="button" className="ui-btn ui-btn--primary" onClick={() => setShowExpense(true)}>
-              <Plus size={16} aria-hidden="true" /> Add expense
+            {/* No action yet. Wire an onClick here when the summary is built. */}
+            <button type="button" className="ui-btn">
+              <FileText size={16} aria-hidden="true" /> Summary
             </button>
 
             <button type="button" className="ui-btn" onClick={() => setShowExport(true)} disabled={!total}>
               <Download size={16} aria-hidden="true" /> Export CSV
+            </button>
+
+            <button type="button" className="ui-btn ui-btn--primary" onClick={() => setShowExpense(true)}>
+              <Plus size={16} aria-hidden="true" /> Add expense
             </button>
           </div>
         </div>
@@ -450,7 +455,13 @@ export default function TransactionsView() {
           onConfirm={handleExport}
         />
       )}
-      {showExpense && <AddExpenseModal onClose={() => setShowExpense(false)} />}
+      {showExpense && (
+        <AddExpenseModal
+          branches={activeBranches}
+          defaultBranchId={activeBranches.some((b) => String(b.branch_id) === branchId) ? branchId : undefined}
+          onClose={() => setShowExpense(false)}
+        />
+      )}
     </div>
   );
 }

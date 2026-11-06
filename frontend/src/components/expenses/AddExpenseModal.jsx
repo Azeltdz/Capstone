@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import toast from "react-hot-toast";
-import { X } from "lucide-react";
-import { useModal } from "../../hooks/useModal";
+import { AlertTriangle } from "lucide-react";
+import Dialog from "../Dialog";
 import { useAddExpense } from "../../hooks/useExpenses";
 import { formatPeso } from "../../utils/format";
 
@@ -23,9 +23,14 @@ function cleanMoney(s) {
 }
 const todayManila = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
 
-export default function AddExpenseModal({ onClose }) {
-  useModal(onClose);
-  const ids = { desc: useId(), cat: useId(), amt: useId(), date: useId(), notes: useId() };
+// Cashier: <AddExpenseModal onClose={…} />. The server uses the cashier's own branch.
+// Owner:   <AddExpenseModal branches={[…active branches]} defaultBranchId={…} onClose={…} />.
+export default function AddExpenseModal({ onClose, branches, defaultBranchId }) {
+  const ids = { branch: useId(), desc: useId(), cat: useId(), amt: useId(), date: useId(), notes: useId() };
+  const needsBranch = Array.isArray(branches);
+  const noBranches = needsBranch && branches.length === 0;
+
+  const [branchId, setBranchId] = useState(() => String(defaultBranchId ?? branches?.[0]?.branch_id ?? ""));
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("packaging");
   const [amount, setAmount] = useState("");
@@ -37,11 +42,13 @@ export default function AddExpenseModal({ onClose }) {
 
   const amountNum = Number(amount);
   const errors = {
+    branch: needsBranch && !branchId ? "Choose a branch" : "",
     description: description.trim().length < 2 ? "Enter what the expense was for" : "",
     amount: !(amountNum > 0) ? "Enter an amount above 0" : "",
     date: !date || date > todayManila() ? "Pick today or an earlier date" : "",
   };
-  const ok = !errors.description && !errors.amount && !errors.date;
+  const ok = !errors.branch && !errors.description && !errors.amount && !errors.date;
+  const show = (key) => submitted && errors[key];
 
   async function submit(e) {
     e.preventDefault();
@@ -50,8 +57,12 @@ export default function AddExpenseModal({ onClose }) {
     if (!ok) return;
     try {
       await add.mutateAsync({
-        description: description.trim(), category, amount: Math.round(amountNum * 100) / 100,
-        expense_date: date, ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(needsBranch ? { branch_id: Number(branchId) } : {}),
+        description: description.trim(),
+        category,
+        amount: Math.round(amountNum * 100) / 100,
+        expense_date: date,
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
       });
       toast.success(`Expense of ${formatPeso(amountNum)} added`);
       onClose();
@@ -61,65 +72,121 @@ export default function AddExpenseModal({ onClose }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <form className="modal-card" role="dialog" aria-modal="true" aria-labelledby="expense-title"
-        onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate>
-        <div className="modal-header">
-          <div>
-            <h3 className="modal-title" id="expense-title">Add expense</h3>
-            <p className="modal-subtitle">Record a cost that isn't a menu ingredient.</p>
+    <Dialog
+      title="Add expense"
+      subtitle="Record a cost that isn't a menu ingredient."
+      size="sm"
+      busy={add.isPending}
+      onClose={onClose}
+      onSubmit={submit}
+      footer={
+        <>
+          <button type="button" className="ui-btn" onClick={onClose} disabled={add.isPending}>Cancel</button>
+          <button type="submit" className="ui-btn ui-btn--primary" disabled={add.isPending || noBranches}>
+            {add.isPending ? "Saving…" : "Add expense"}
+          </button>
+        </>
+      }
+    >
+      <div className="ui-form">
+        {needsBranch && (
+          <div className="ui-field">
+            <label className="ui-field__label" htmlFor={ids.branch}>Branch</label>
+            <select
+              id={ids.branch}
+              className="ui-input"
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              aria-invalid={!!show("branch")}
+              disabled={noBranches}
+            >
+              {noBranches && <option value="">No active branches</option>}
+              {branches.map((b) => (
+                <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
+              ))}
+            </select>
+            {show("branch") && <p className="ui-field__error" role="alert">{errors.branch}</p>}
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+        )}
+
+        <div className="ui-field">
+          <label className="ui-field__label" htmlFor={ids.desc}>What was it for?</label>
+          <input
+            id={ids.desc}
+            className="ui-input"
+            maxLength={120}
+            autoFocus
+            autoComplete="off"
+            placeholder="Disposable teacups, packing boxes"
+            value={description}
+            onChange={(e) => setDescription(cleanText(e.target.value))}
+            aria-invalid={!!show("description")}
+          />
+          {show("description") && <p className="ui-field__error" role="alert">{errors.description}</p>}
         </div>
 
-        <div className="table-modal__body">
-          <div className="cart-field">
-            <label className="cart-field__label" htmlFor={ids.desc}>What was it for?</label>
-            <input id={ids.desc} className="cart-input" maxLength={120} autoFocus autoComplete="off"
-              placeholder="Disposable teacups, packing boxes"
-              value={description} onChange={(e) => setDescription(cleanText(e.target.value))}
-              aria-invalid={submitted && !!errors.description} />
-            {submitted && errors.description && <p className="field-error">{errors.description}</p>}
-          </div>
-
-          <div className="cart-field">
-            <label className="cart-field__label" htmlFor={ids.cat}>Category</label>
-            <select id={ids.cat} className="cart-input" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <div className="ui-row">
+          <div className="ui-field">
+            <label className="ui-field__label" htmlFor={ids.cat}>Category</label>
+            <select id={ids.cat} className="ui-input" value={category} onChange={(e) => setCategory(e.target.value)}>
               {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </div>
 
-          <div className="cart-field">
-            <label className="cart-field__label" htmlFor={ids.amt}>Amount (₱)</label>
-            <input id={ids.amt} className="cart-input" inputMode="decimal" autoComplete="off" placeholder="₱ 3538"
-              value={amount} onChange={(e) => setAmount(cleanMoney(e.target.value))}
-              aria-invalid={submitted && !!errors.amount} />
-            {submitted && errors.amount && <p className="field-error">{errors.amount}</p>}
+          <div className="ui-field">
+            <label className="ui-field__label" htmlFor={ids.amt}>Amount</label>
+            <div className={`ui-affix${show("amount") ? " has-error" : ""}`}>
+              <span className="ui-affix__prefix" aria-hidden="true">₱</span>
+              <input
+                id={ids.amt}
+                className="ui-affix__input"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(cleanMoney(e.target.value))}
+                aria-invalid={!!show("amount")}
+              />
+            </div>
+            {show("amount") && <p className="ui-field__error" role="alert">{errors.amount}</p>}
           </div>
-
-          <div className="cart-field">
-            <label className="cart-field__label" htmlFor={ids.date}>Date</label>
-            <input id={ids.date} type="date" className="cart-input" value={date} max={todayManila()}
-              onChange={(e) => setDate(e.target.value)} aria-invalid={submitted && !!errors.date} />
-            {submitted && errors.date && <p className="field-error">{errors.date}</p>}
-          </div>
-
-          <div className="cart-field">
-            <label className="cart-field__label" htmlFor={ids.notes}>Notes <span className="cart-field__hint">Optional</span></label>
-            <input id={ids.notes} className="cart-input" maxLength={250} autoComplete="off"
-              value={notes} onChange={(e) => setNotes(cleanText(e.target.value))} />
-          </div>
-
-          {error && <p className="error-text" role="alert">{error}</p>}
         </div>
 
-        <div className="table-modal__foot">
-          <button type="button" className="ui-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="ui-btn ui-btn--primary" disabled={add.isPending}>
-            {add.isPending ? "Saving…" : "Add expense"}
-          </button>
+        <div className="ui-field">
+          <label className="ui-field__label" htmlFor={ids.date}>Date</label>
+          <input
+            id={ids.date}
+            type="date"
+            className="ui-input"
+            value={date}
+            max={todayManila()}
+            onChange={(e) => setDate(e.target.value)}
+            aria-invalid={!!show("date")}
+          />
+          {show("date") && <p className="ui-field__error" role="alert">{errors.date}</p>}
         </div>
-      </form>
-    </div>
+
+        <div className="ui-field">
+          <label className="ui-field__label" htmlFor={ids.notes}>
+            Notes <span className="ui-field__hint">Optional</span>
+          </label>
+          <input
+            id={ids.notes}
+            className="ui-input"
+            maxLength={250}
+            autoComplete="off"
+            value={notes}
+            onChange={(e) => setNotes(cleanText(e.target.value))}
+          />
+        </div>
+
+        {error && (
+          <p className="dash-alert" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

@@ -4,6 +4,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import toast from "react-hot-toast";
+import {
+  AlertTriangle, BarChart3, CircleCheck, Package, ReceiptText, RotateCcw, Save, ShieldCheck, Store,
+} from "lucide-react";
 import { useBranches } from "../../hooks/useBranches";
 import {
   useSettings, useUpdateSettings, useSecurityStatus, useReceiptSettings, useUpdateReceiptSettings,
@@ -49,34 +52,78 @@ function withDefaults(source, defaults) {
 }
 
 // ---------- Small shared pieces (module level, so they aren't recreated every render) ----------
-function TextField({ id, label, hint, error, registration, type = "text", ...inputProps }) {
+function Section({ id, icon: Icon, tone, title, description, children }) {
   return (
-    <>
-      <label className="form-label" htmlFor={id}>{label}</label>
-      <input id={id} type={type} className="form-input" aria-invalid={!!error} {...registration} {...inputProps} />
-      {error ? (
-        <p className="error-text" role="alert">{error}</p>
-      ) : hint ? (
-        <p className="form-hint">{hint}</p>
-      ) : null}
-    </>
+    <section className="set-section" aria-labelledby={id}>
+      <div className="set-section__intro">
+        <div className="set-section__head">
+          <span className={`panel-icon${tone ? ` panel-icon--${tone}` : ""}`} aria-hidden="true"><Icon size={16} /></span>
+          <h3 className="set-section__title" id={id}>{title}</h3>
+        </div>
+        <p className="set-section__text">{description}</p>
+      </div>
+      {children}
+    </section>
   );
 }
 
-function PanelActions({ isDirty, isSaving, saveLabel, onRestore }) {
+function Field({ id, label, hint, error, registration, suffix, ...inputProps }) {
+  const messageId = `${id}-msg`;
+  const describedBy = error || hint ? messageId : undefined;
   return (
-    <div className="settings-actions" style={{ display: "flex", gap: 8 }}>
-      <button type="submit" className="btn btn-navy btn-block" disabled={!isDirty || isSaving}>
-        {isSaving ? "Saving…" : saveLabel}
+    <div className="ui-field">
+      <label className="ui-field__label" htmlFor={id}>{label}</label>
+      {suffix ? (
+        <div className={`ui-affix${error ? " has-error" : ""}`}>
+          <input id={id} className="ui-affix__input" aria-invalid={!!error} aria-describedby={describedBy} {...registration} {...inputProps} />
+          <span className="ui-affix__suffix">{suffix}</span>
+        </div>
+      ) : (
+        <input id={id} className="ui-input" aria-invalid={!!error} aria-describedby={describedBy} {...registration} {...inputProps} />
+      )}
+      {error ? (
+        <p className="ui-field__error" id={messageId} role="alert">{error}</p>
+      ) : hint ? (
+        <p className="ui-field__hint" id={messageId}>{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function SectionActions({ isDirty, isSaving, saveLabel, onRestore }) {
+  return (
+    <div className="set-actions">
+      <span className={`set-dirty${isDirty ? " is-on" : ""}`} role="status">{isDirty ? "Unsaved changes" : ""}</span>
+      <button type="button" className="ui-btn ui-btn--ghost" onClick={onRestore} disabled={isSaving}>
+        <RotateCcw size={16} aria-hidden="true" /> Restore defaults
       </button>
-      <button type="button" className="btn btn-block" onClick={onRestore} disabled={isSaving}>
-        Restore Defaults
+      <button type="submit" className="ui-btn ui-btn--primary" disabled={!isDirty || isSaving}>
+        <Save size={16} aria-hidden="true" /> {isSaving ? "Saving…" : saveLabel}
       </button>
     </div>
   );
 }
 
-// ---------- Panels ----------
+function ReceiptPreview({ name, footer, branch }) {
+  return (
+    <div className="set-preview">
+      <p className="set-preview__label">Preview</p>
+      <div className="set-receipt" aria-hidden="true">
+        <strong className="set-receipt__name">{name.trim() || "Business name"}</strong>
+        {branch && <div>{branch}</div>}
+        <hr />
+        <div className="set-receipt__row"><span>1 × Chicken Adobo</span><span>₱280.00</span></div>
+        <div className="set-receipt__row"><span>1 × Iced Tea</span><span>₱60.00</span></div>
+        <hr />
+        <div className="set-receipt__row set-receipt__row--total"><span>TOTAL</span><span>₱340.00</span></div>
+        <hr />
+        <div className="set-receipt__footer">{footer.trim() || "Footer message"}</div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Sections ----------
 function AnalyticsPanel({ settings }) {
   const update = useUpdateSettings();
   const {
@@ -114,39 +161,53 @@ function AnalyticsPanel({ settings }) {
   }
 
   return (
-    <form className="panel" onSubmit={handleSubmit(onSubmit)} noValidate>
-      <h3 className="panel-title">📊 Analytics Settings</h3>
-      <p className="panel-sub">Configure moving average and trend thresholds</p>
+    <Section
+      id="set-analytics"
+      icon={BarChart3}
+      title="Analytics"
+      description="How sales trends, branch pace flags and purchasing advice are calculated."
+    >
+      <form className="panel set-card" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <div className="set-group" role="group" aria-labelledby="set-trends-title">
+          <h4 className="set-group__title" id="set-trends-title">Demand trends</h4>
+          <div className="set-fields">
+            <Field
+              id="ma-window" label="Moving average window" type="number" inputMode="numeric" step="1" suffix="days"
+              hint="How many completed days the analytics use"
+              registration={register("moving_average_window")} error={errors.moving_average_window?.message}
+            />
+            <Field
+              id="trend-threshold" label="Trend threshold" type="number" inputMode="decimal" step="any" suffix="%"
+              hint={`Change of ±${trend}% = Increasing or Decreasing`}
+              registration={register("trend_threshold")} error={errors.trend_threshold?.message}
+            />
+            <Field
+              id="anomaly-threshold" label="Branch anomaly flag" type="number" inputMode="decimal" step="any" suffix="%"
+              hint={`Flag a branch if orders drop more than ${anomaly}% vs its usual pace`}
+              registration={register("anomaly_threshold")} error={errors.anomaly_threshold?.message}
+            />
+          </div>
+        </div>
 
-      <TextField
-        id="ma-window" label="Moving Average Window (days)" type="number" step="1"
-        registration={register("moving_average_window")} error={errors.moving_average_window?.message}
-      />
-      <TextField
-        id="trend-threshold" label="Trend Threshold (%)" type="number" step="any"
-        hint={`Change of ±${trend}% = Increasing or Decreasing`}
-        registration={register("trend_threshold")} error={errors.trend_threshold?.message}
-      />
-      <TextField
-        id="anomaly-threshold" label="Branch Anomaly Flag Threshold (%)" type="number" step="any"
-        hint={`Flag branch if transactions drop more than ${anomaly}% vs avg`}
-        registration={register("anomaly_threshold")} error={errors.anomaly_threshold?.message}
-      />
-      <TextField
-        id="lead-time" label="Supplier Lead Time (days)" type="number" step="1"
-        hint="Days between placing an order and receiving it"
-        registration={register("lead_time_days")} error={errors.lead_time_days?.message}
-      />
-      <TextField
-        id="safety-stock" label="Safety Stock (days)" type="number" step="1"
-        hint="Extra days of stock kept as a buffer"
-        registration={register("safety_stock_days")} error={errors.safety_stock_days?.message}
-      />
-      <PanelActions
-        isDirty={isDirty} isSaving={update.isPending}
-        saveLabel="Save Analytics Settings" onRestore={handleRestore}
-      />
-    </form>
+        <div className="set-group" role="group" aria-labelledby="set-purchasing-title">
+          <h4 className="set-group__title" id="set-purchasing-title">Purchasing</h4>
+          <div className="set-fields">
+            <Field
+              id="lead-time" label="Supplier lead time" type="number" inputMode="numeric" step="1" suffix="days"
+              hint="Days between placing an order and receiving it"
+              registration={register("lead_time_days")} error={errors.lead_time_days?.message}
+            />
+            <Field
+              id="safety-stock" label="Safety stock" type="number" inputMode="numeric" step="1" suffix="days"
+              hint="Extra days of stock kept as a buffer"
+              registration={register("safety_stock_days")} error={errors.safety_stock_days?.message}
+            />
+          </div>
+        </div>
+
+        <SectionActions isDirty={isDirty} isSaving={update.isPending} saveLabel="Save changes" onRestore={handleRestore} />
+      </form>
+    </Section>
   );
 }
 
@@ -179,33 +240,34 @@ function InventoryAlertsPanel({ settings }) {
   }
 
   return (
-    <form className="panel" onSubmit={handleSubmit(onSubmit)} noValidate>
-      <h3 className="panel-title">📦 Inventory Alert Settings</h3>
-      <p className="panel-sub">
-        Suggested reorder level when adding a new ingredient. Existing items keep their own levels.
-      </p>
-
-      <TextField
-        id="low-stock-kg" label="Default low-stock level: kg ingredients" type="number" step="any"
-        registration={register("low_stock_default_kg")} error={errors.low_stock_default_kg?.message}
-      />
-      <TextField
-        id="low-stock-pcs" label="Default low-stock level: piece ingredients" type="number" step="any"
-        registration={register("low_stock_default_pcs")} error={errors.low_stock_default_pcs?.message}
-      />
-
-      <PanelActions
-        isDirty={isDirty} isSaving={update.isPending}
-        saveLabel="Save Alert Settings" onRestore={handleRestore}
-      />
-    </form>
+    <Section
+      id="set-inventory"
+      icon={Package}
+      tone="orange"
+      title="Inventory alerts"
+      description="The suggested reorder level when adding a new ingredient. Existing items keep their own levels."
+    >
+      <form className="panel set-card" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <div className="set-fields">
+          <Field
+            id="low-stock-kg" label="Low-stock level, kg ingredients" type="number" inputMode="decimal" step="any" suffix="kg"
+            registration={register("low_stock_default_kg")} error={errors.low_stock_default_kg?.message}
+          />
+          <Field
+            id="low-stock-pcs" label="Low-stock level, piece ingredients" type="number" inputMode="decimal" step="any" suffix="pcs"
+            registration={register("low_stock_default_pcs")} error={errors.low_stock_default_pcs?.message}
+          />
+        </div>
+        <SectionActions isDirty={isDirty} isSaving={update.isPending} saveLabel="Save changes" onRestore={handleRestore} />
+      </form>
+    </Section>
   );
 }
 
-function ReceiptForm({ branchId, receipt }) {
+function ReceiptForm({ branchId, branchName, receipt }) {
   const update = useUpdateReceiptSettings(branchId);
   const {
-    register, handleSubmit, reset,
+    register, handleSubmit, reset, watch,
     formState: { errors, isDirty },
   } = useForm({
     resolver: zodResolver(receiptSchema),
@@ -214,6 +276,9 @@ function ReceiptForm({ branchId, receipt }) {
       footer_message: receipt.footer_message ?? RECEIPT_DEFAULTS.footer_message,
     },
   });
+
+  const name = watch("business_name") ?? "";
+  const footer = watch("footer_message") ?? "";
 
   async function onSubmit(values) {
     try {
@@ -231,19 +296,21 @@ function ReceiptForm({ branchId, receipt }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate>
-      <TextField
-        id="receipt-name" label="Business Name on Receipt"
-        registration={register("business_name")} error={errors.business_name?.message}
-      />
-      <TextField
-        id="receipt-footer" label="Footer Message"
-        registration={register("footer_message")} error={errors.footer_message?.message}
-      />
-      <PanelActions
-        isDirty={isDirty} isSaving={update.isPending}
-        saveLabel="Save Receipt Settings" onRestore={handleRestore}
-      />
+    <form className="set-form" onSubmit={handleSubmit(onSubmit)} noValidate>
+      <div className="set-split">
+        <div className="set-group">
+          <Field
+            id="receipt-name" label="Business name" hint="Shown at the top of every receipt"
+            registration={register("business_name")} error={errors.business_name?.message}
+          />
+          <Field
+            id="receipt-footer" label="Footer message" hint="Shown at the bottom, for example a thank-you note"
+            registration={register("footer_message")} error={errors.footer_message?.message}
+          />
+        </div>
+        <ReceiptPreview name={name} footer={footer} branch={branchName} />
+      </div>
+      <SectionActions isDirty={isDirty} isSaving={update.isPending} saveLabel="Save changes" onRestore={handleRestore} />
     </form>
   );
 }
@@ -253,65 +320,150 @@ function ReceiptPanel() {
   const activeBranches = branches.filter((b) => b.is_active);
   const [pickedBranch, setPickedBranch] = useState("");
   const branchId = pickedBranch || String(activeBranches[0]?.branch_id ?? "");
+  const branchName = activeBranches.find((b) => String(b.branch_id) === branchId)?.branch_name ?? "";
 
-  const { data: receipt, error } = useReceiptSettings(branchId);
+  const { data: receipt, error, refetch } = useReceiptSettings(branchId);
+
+  let body;
+  if (activeBranches.length === 0) {
+    body = (
+      <div className="ui-state ui-state--compact">
+        <span className="ui-state__icon" aria-hidden="true"><Store size={22} /></span>
+        <p className="ui-state__title">No active branches</p>
+        <p className="ui-state__text">Add a branch first, then set its receipt wording here.</p>
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <div className="ui-field set-branch">
+          <label className="ui-field__label" htmlFor="receipt-branch">Branch</label>
+          <select id="receipt-branch" className="ui-input" value={branchId} onChange={(e) => setPickedBranch(e.target.value)}>
+            {activeBranches.map((b) => (
+              <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* key remounts the form with fresh values whenever the branch changes */}
+        {receipt ? (
+          <ReceiptForm key={branchId} branchId={branchId} branchName={branchName} receipt={receipt} />
+        ) : error ? (
+          <div className="ui-state ui-state--error ui-state--compact" role="alert">
+            <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+            <p className="ui-state__title">Couldn't load receipt settings</p>
+            <p className="ui-state__text">{error.message}</p>
+            <button type="button" className="ui-btn" onClick={() => refetch()}>Try again</button>
+          </div>
+        ) : (
+          <div className="ui-skeleton" aria-busy="true" aria-label="Loading receipt settings">
+            {Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
-    <div className="panel">
-      <h3 className="panel-title">🧾 Receipt Settings</h3>
-      <p className="panel-sub">Printed on receipts for the selected branch</p>
-
-      <label className="form-label" htmlFor="receipt-branch">Branch</label>
-      <select
-        id="receipt-branch" className="form-input" value={branchId}
-        onChange={(e) => setPickedBranch(e.target.value)}
-      >
-        {activeBranches.map((b) => (
-          <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
-        ))}
-      </select>
-
-      {!branchId && <p className="loading-text">No active branches.</p>}
-      {error && <p className="error-text">Couldn't load receipt settings. {error.message}</p>}
-      {/* key remounts the form with fresh values whenever the branch changes */}
-      {receipt && <ReceiptForm key={branchId} branchId={branchId} receipt={receipt} />}
-    </div>
+    <Section
+      id="set-receipt"
+      icon={ReceiptText}
+      tone="green"
+      title="Receipt"
+      description="The business name and footer printed on receipts. Set separately for each branch."
+    >
+      <div className="panel set-card">{body}</div>
+    </Section>
   );
 }
 
 function SecurityPanel() {
-  const { data: items = [], isLoading, error } = useSecurityStatus();
+  const { data: items = [], isLoading, error, refetch } = useSecurityStatus();
+
+  let body;
+  if (isLoading) {
+    body = (
+      <div className="ui-skeleton" aria-busy="true" aria-label="Checking security">
+        {Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+      </div>
+    );
+  } else if (error) {
+    body = (
+      <div className="ui-state ui-state--error ui-state--compact" role="alert">
+        <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+        <p className="ui-state__title">Couldn't load security status</p>
+        <p className="ui-state__text">{error.message}</p>
+        <button type="button" className="ui-btn" onClick={() => refetch()}>Try again</button>
+      </div>
+    );
+  } else if (items.length === 0) {
+    body = (
+      <div className="ui-state ui-state--compact">
+        <span className="ui-state__icon" aria-hidden="true"><ShieldCheck size={22} /></span>
+        <p className="ui-state__title">No checks reported</p>
+        <p className="ui-state__text">The server didn't return any security checks.</p>
+      </div>
+    );
+  } else {
+    body = (
+      <ul className="set-list">
+        {items.map((item) => (
+          <li className="set-list__row" key={item.key}>
+            <span>{item.label}</span>
+            <span className={`ui-chip ${item.ok ? "ui-chip--ok" : "ui-chip--warn"}`}>
+              {item.ok ? <CircleCheck size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />}
+              {item.value}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   return (
-    <div className="panel">
-      <h3 className="panel-title">🔒 Security Settings</h3>
-      {isLoading && <p className="loading-text">Checking…</p>}
-      {error && <p className="error-text">Couldn't load security status. {error.message}</p>}
-      {items.map((item) => (
-        <div className="security-row" key={item.key}>
-          <span>{item.label}</span>
-          <span className={`badge ${item.ok ? "badge-good" : "badge-warn"}`}>
-            {item.value} {item.ok ? "✓" : "⚠"}
-          </span>
-        </div>
-      ))}
-    </div>
+    <Section
+      id="set-security"
+      icon={ShieldCheck}
+      tone="purple"
+      title="Security"
+      description="A read-only check of how accounts and data are protected."
+    >
+      <div className="panel set-card">{body}</div>
+    </Section>
   );
 }
 
 // ---------- Page ----------
 export default function SettingsView() {
-  const { data: settings, isLoading, error } = useSettings();
+  const { data: settings, isLoading, error, refetch } = useSettings();
 
-  if (error) return <p className="error-text">Couldn't load settings. {error.message}</p>;
-  if (isLoading) return <p className="loading-text">Loading settings…</p>;
+  if (isLoading) {
+    return (
+      <div className="set-page" aria-busy="true" aria-label="Loading settings">
+        {Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton set-skeleton" />)}
+      </div>
+    );
+  }
+
+  if (error && !settings) {
+    return (
+      <div className="set-page">
+        <div className="ui-state ui-state--error" role="alert">
+          <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+          <p className="ui-state__title">Couldn't load settings</p>
+          <p className="ui-state__text">{error.message}</p>
+          <button type="button" className="ui-btn" onClick={() => refetch()}>Try again</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="settings-grid">
+    <div className="set-page">
       <AnalyticsPanel settings={settings} />
+      <InventoryAlertsPanel settings={settings} />
       <ReceiptPanel />
       <SecurityPanel />
-      <InventoryAlertsPanel settings={settings} />
     </div>
   );
 }
