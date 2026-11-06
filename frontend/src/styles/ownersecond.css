@@ -133,12 +133,132 @@
 .cost-actions { display: flex; align-items: center; justify-content: flex-end; }
 .cost-actions .ui-btn { height: 2.25rem; }
 
+/* ===== Analytics ====== */
+.content:has(> .ana) { padding: 0.75rem 1rem 1rem; }
+
+.ana {
+  container: ana / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.ana-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; align-items: start; }
+.ana-side { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
+
+.ana-panel { gap: 0.25rem; transition: opacity 0.15s ease; }
+.ana-panel.is-stale { opacity: 0.6; }
+.ana-panel--alert { border-color: #e8c27a; background: #fffcf5; }
+.ana-item-select .dash-select__control { max-width: min(100%, 14rem); }
+
+.ana-chart { height: clamp(14rem, 26vw, 18rem); margin-top: 0.25rem; }
+
+.ana-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border-radius: 0.625rem;
+  background: #fff4d6;
+  color: #5c3d00;
+  font-size: var(--fs-sm);
+}
+
+.ana-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 0.5rem; margin-top: 0.5rem; }
+.ana-stat { display: flex; flex-direction: column; gap: 0.125rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: #f4f6fb; }
+.ana-stat__label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-secondary); }
+.ana-stat__value { display: flex; align-items: center; min-height: 1.75rem; font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ana-stat__sub { font-size: var(--fs-xs); color: var(--text-secondary); }
+
+.ana-heading { margin: 0.75rem 0 0.375rem; font-size: var(--fs-base); font-weight: 700; }
+.ana-heading--spaced { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--ui-line); }
+
+/* ----- tables (trend summary + usage) ----- */
+.ana-table-wrap { overflow-x: auto; border: 1px solid var(--ui-line); border-radius: 0.75rem; }
+.ana-table { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: var(--fs-base); }
+.ana-table th {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--ui-line);
+  background: #f8fafc;
+  color: #4b5563;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+.ana-table td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #eef0f3; vertical-align: middle; }
+.ana-table tbody tr:last-child td { border-bottom: 0; }
+
+.ana-row { transition: background-color 0.12s ease; }
+.ana-row:hover td { background: #f6f9fe; }
+.ana-row--selected > td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+
+.ana-name { display: block; font-weight: 600; }
+.ana-sub { display: block; margin-top: 0.125rem; font-size: var(--fs-xs); color: var(--text-secondary); }
+.ana-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ana-rec { max-width: 28rem; color: #374151; }
+
+.ana-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ana-link:hover { text-decoration: underline; }
+.ana-link:focus-visible { outline: 3px solid var(--blue-accent); outline-offset: 2px; border-radius: 0.25rem; }
+.ana-link[aria-current="true"] { font-weight: 700; }
+
+/* ----- side lists ----- */
+.ana-list { margin: 0; padding: 0; list-style: none; }
+.ana-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.25rem 0.75rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid #eef0f3;
+}
+.ana-item:first-child { border-top: 0; padding-top: 0.125rem; }
+.ana-item__main { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.ana-item__title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: var(--fs-base); font-weight: 600; }
+.ana-item__sub { font-size: var(--fs-sm); line-height: 1.4; color: var(--text-secondary); }
+.ana-item__side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; text-align: right; font-size: var(--fs-base); }
+.ana-route { display: inline-flex; align-items: center; gap: 0.25rem; font-size: var(--fs-xs); color: var(--text-secondary); }
+.ana-confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.375rem; }
+
+.ana-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* ----- branch flag ----- */
+.ana-flag { display: flex; flex-direction: column; gap: 0.375rem; }
+.ana-flag__title { margin: 0; font-size: var(--fs-base); font-weight: 700; color: #7a4a00; }
+.ana-flag__text { margin: 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-secondary); }
+.ana-flag__btn { align-self: stretch; margin-top: 0.5rem; }
+
+.ana-flags { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.ana-flags__item {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid #eef0f3;
+}
+.ana-flags__item:first-child { border-top: 0; padding-top: 0; }
+.ana-flags__name { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-weight: 700; }
+.ana-flags__stat { display: flex; flex-direction: column; gap: 0.125rem; font-variant-numeric: tabular-nums; }
+.ana-flags__label { font-size: var(--fs-xs); color: var(--text-secondary); }
+
 /* =====================================================================
    Container + media queries (kept at the bottom, grouped by page)
    ===================================================================== */
 
 /* ----- Food costing ----- */
-
 /* table becomes cards when the page area is narrow (follows the container, not the screen) */
 @container cost (max-width: 48rem) {
   .cost-table-wrap { overflow: visible; border: 0; border-radius: 0; }
@@ -187,11 +307,62 @@
   .cost-filters .dash-select__control { width: 100%; }
   .cost-filters .ui-btn { grid-column: 1 / -1; justify-content: center; }
 }
+/* ----- Analytics ----- */
+/* chart and side panels sit side by side once the page area is wide enough (follows the container) */
+@container ana (min-width: 62rem) {
+  .ana-grid { grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem); }
+}
+/* tables become cards when the page area is narrow */
+@container ana (max-width: 46rem) {
+  .ana-table-wrap { overflow: visible; border: 0; border-radius: 0; }
+  .ana-table,
+  .ana-table tbody { display: block; min-width: 0; }
+  .ana-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  .ana-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    margin-bottom: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--ui-line);
+    border-radius: 0.875rem;
+    background: #fff;
+  }
+  .ana-row:hover td { background: transparent; }
+  .ana-row--selected { border-color: var(--navy); }
+  .ana-row--selected > td:first-child { box-shadow: none; }
+
+  .ana-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.125rem 0;
+    border: 0;
+    text-align: right;
+  }
+  .ana-table td::before { content: attr(data-label); flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-secondary); text-align: left; }
+
+  /* the item or ingredient name is the card header */
+  .ana-table .ana-td--name { display: block; text-align: left; }
+  .ana-table .ana-td--name::before { content: none; }
+  .ana-rec { max-width: none; }
+}
+
+/* very narrow: list rows stack, with the amount under the name */
+@container ana (max-width: 30rem) {
+  .ana-item { grid-template-columns: minmax(0, 1fr); }
+  .ana-item__side { align-items: flex-start; text-align: left; }
+  .ana-confirm { justify-content: flex-start; }
+}
 
 @media (max-width: 47.99rem) {
-  .content:has(> .cost-page) { padding: 0.5rem 0.625rem 1rem; }
+  .content:has(> .cost-page),
+  .content:has(> .ana) { padding: 0.5rem 0.625rem 1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cost-row, .cost-tab, .cost-tab::after, .cost-tab__icon { transition: none; }
+  .ana-panel, .ana-row { transition: none; }
 }

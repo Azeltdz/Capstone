@@ -10,7 +10,8 @@
 .txn,
 .inv,
 .menu-page,
-.cost-page {
+.cost-page,
+.ana {
   --fs-xs: clamp(0.625rem, 0.6rem + 0.1vw, 0.6875rem);
   --fs-sm: clamp(0.75rem, 0.72rem + 0.12vw, 0.8125rem);
   --fs-base: clamp(0.8125rem, 0.78rem + 0.15vw, 0.875rem);
@@ -159,7 +160,7 @@
 .dash-alert > svg { flex-shrink: 0; }
 .dash-alert > span { flex: 1 1 12rem; }
 .dash-alert--block { flex-wrap: wrap; }
-.dash-alert--info { background: #eaf1fb; color: #1e4f8f; }
+.dash-alert--info { background: #eaf1fb; color: var(--text-secondary); }
 .dash-alert--warn { flex-wrap: wrap; background: #fff4d6; color: #5c3d00; }
 .dash-alert .ui-btn { flex-shrink: 0; }
 

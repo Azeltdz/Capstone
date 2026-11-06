@@ -1,5 +1,5 @@
 const {
-  createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder,
+  createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder, voidOrderDb, transferOrderDb, combineOrdersDb,
 } = require('../models/orderModel');
 const { getBranchById } = require('../models/branchModel');
 const { DEFAULT_RECEIPT } = require('../constants/receiptDefaults');
@@ -10,7 +10,7 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 async function placeOrder(req, res, next) {
   try {
     const {
-      table_id, order_type, payment_method, payment_status, items, customer_name, guest_count, pwd, amount_tendered, payment_reference,
+      table_id, order_type, payment_method, payment_status, items, customer_name, guest_count, pwd, amount_tendered, payment_reference, containers,
     } = req.body;
 
     const branch_id = req.user.role === 'cashier' ? req.user.branch_id : req.body.branch_id;
@@ -23,7 +23,7 @@ async function placeOrder(req, res, next) {
     const order = await createOrderWithItems({
       branch_id, cashier_id: req.user.user_id, table_id, order_type, payment_method,
       payment_status: payment_status || 'paid',
-      customer_name, guest_count, items, pwd, amount_tendered, payment_reference,
+      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers,
     });
 
     res.status(201).json({ message: 'Order placed', order });
@@ -105,14 +105,16 @@ async function getReceipt(req, res, next) {
       payment_method: order.payment_method,
       payment_status: order.payment_status,
       transaction_at: order.transaction_at,
-      items: order.items.map((i) => ({
-        item_id: i.item_id,
-        item_name: i.item_name,
-        quantity: i.quantity,
-        unit_price: Number(i.unit_price),
-        subtotal: Number(i.subtotal),
-        note: i.note ?? null,
-      })),
+      items: [
+        ...order.items.map((i) => ({
+          item_id: i.item_id, item_name: i.item_name, quantity: i.quantity,
+          unit_price: Number(i.unit_price), subtotal: Number(i.subtotal), note: i.note ?? null,
+        })),
+        ...(order.containers ?? []).map((c) => ({
+          item_id: `container-${c.size_code}`, item_name: `Container ${c.label}`, quantity: c.quantity,
+          unit_price: Number(c.unit_price), subtotal: Math.round(Number(c.unit_price) * c.quantity * 100) / 100, note: null,
+        })),
+      ],
       subtotal_amount: num(order.subtotal_amount),
       vatable_sales: num(order.vatable_sales),
       vat_amount: num(order.vat_amount),
@@ -130,4 +132,25 @@ async function getReceipt(req, res, next) {
   }
 }
 
-module.exports = { placeOrder, listOrders, getOrder, getReceipt, settlePayment, updateOrderStatus };
+const scope = (req) => (req.user.role === 'cashier' ? req.user.branch_id : null);
+
+async function voidOrder(req, res, next) {
+  try {
+    const order = await voidOrderDb({ id: Number(req.params.id), reason: req.body.reason, user_id: req.user.user_id, branch_id: scope(req) });
+    res.json({ message: 'Order voided', order });
+  } catch (err) { next(err); }
+}
+async function transferOrder(req, res, next) {
+  try {
+    const order = await transferOrderDb({ id: Number(req.params.id), to_table_id: Number(req.body.to_table_id), branch_id: scope(req) });
+    res.json({ message: 'Order transferred', order });
+  } catch (err) { next(err); }
+}
+async function combineOrders(req, res, next) {
+  try {
+    const order = await combineOrdersDb({ main_id: req.body.main_id, other_ids: req.body.other_ids, user_id: req.user.user_id, branch_id: scope(req) });
+    res.json({ message: 'Orders combined', order });
+  } catch (err) { next(err); }
+}
+
+module.exports = { placeOrder, listOrders, getOrder, getReceipt, settlePayment, updateOrderStatus, voidOrder, transferOrder, combineOrders, };

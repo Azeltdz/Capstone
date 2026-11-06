@@ -11,9 +11,21 @@ const mapRefError = (err) =>
     ? httpError(400, 'This GCash reference number was already used on another order')
     : err;
 
+function addFee(totals, fee) {
+  if (!(fee > 0)) return totals;
+  const vatable = round2(fee / 1.12);
+  return {
+    ...totals,
+    subtotal: round2(totals.subtotal + fee),
+    vatableSales: round2(totals.vatableSales + vatable),
+    vatAmount: round2(totals.vatAmount + (fee - vatable)),
+    total: round2(totals.total + fee),
+  };
+}
+
 async function createOrderWithItems({
   branch_id, cashier_id, table_id, order_type, payment_method, payment_status = 'paid',
-  customer_name, guest_count, items, pwd, amount_tendered, payment_reference,
+  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers,
 }) {
   const isPaid = payment_status === 'paid';
   const client = await pool.connect();
@@ -69,7 +81,22 @@ async function createOrderWithItems({
     const hasPwd = lines.some((l) => l.pwd_applied);
     const pwdName = hasPwd ? pwd?.name?.trim() || null : null; 
     const pwdId = hasPwd ? pwd?.id_number?.trim() || null : null;
-    const totals = calcOrderTotals(lines.map((l) => ({ price: l.unit_price, qty: l.quantity, pwd: l.pwd_applied })));
+    const baseTotals = calcOrderTotals(lines.map((l) => ({ price: l.unit_price, qty: l.quantity, pwd: l.pwd_applied })));
+    let containerRows = [];
+    if (Array.isArray(containers) && containers.length) {
+      const { rows: sizes } = await client.query(
+        `SELECT code, label, price FROM container_sizes WHERE is_active = true AND code = ANY($1::text[])`,
+        [containers.map((c) => c.code)]
+      );
+      const sizeByCode = new Map(sizes.map((s) => [s.code, s]));
+      containerRows = containers.map((c) => {
+        const s = sizeByCode.get(c.code);
+        if (!s) throw httpError(400, `Container ${c.code} is not available`);
+        return { size_code: s.code, label: s.label, unit_price: Number(s.price), quantity: Number(c.quantity) };
+      });
+    }
+    const containerFee = round2(containerRows.reduce((sum, c) => sum + c.unit_price * c.quantity, 0));
+    const totals = addFee(baseTotals, containerFee);
     const total_amount = totals.total;
     // Cash handed over (cash only). The change is worked out from this and never stored.
     const tendered = isPaid && payment_method === 'cash' && amount_tendered != null ? round2(Number(amount_tendered)) : null;
@@ -156,8 +183,8 @@ async function createOrderWithItems({
       `INSERT INTO transactions
           (branch_id, cashier_id, table_id, order_type, status, order_status, total_amount, payment_method,
             customer_name, guest_count, subtotal_amount, vatable_sales, vat_amount, vat_exempt_sales,
-            pwd_discount, pwd_name, pwd_id_number, paid_at, amount_tendered, payment_reference, transaction_at)
-        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW())
+            pwd_discount, pwd_name, pwd_id_number, paid_at, amount_tendered, payment_reference, container_fee, transaction_at)
+        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, NOW())
        RETURNING *`,
       [
         branch_id, cashier_id, order_type === 'dine-in' ? table_id : null, order_type,
@@ -165,7 +192,7 @@ async function createOrderWithItems({
         customer_name || null, guest_count || null,
         totals.subtotal, totals.vatableSales, totals.vatAmount, totals.vatExemptSales,
         totals.pwdDiscount, pwdName, pwdId,
-        isPaid ? new Date() : null, tendered, reference,
+        isPaid ? new Date() : null, tendered, reference, containerFee,
       ]
     );
 
@@ -181,6 +208,16 @@ async function createOrderWithItems({
         lines.map((l) => l.note), lines.map((l) => l.pwd_applied),
       ]
     );
+
+    if (containerRows.length) {
+      await client.query(
+        `INSERT INTO transaction_containers (transaction_id, size_code, label, unit_price, quantity)
+          SELECT $1, d.c, d.l, d.p, d.q
+          FROM unnest($2::text[], $3::text[], $4::numeric[], $5::int[]) AS d(c, l, p, q)`,
+        [tx.transaction_id, containerRows.map((c) => c.size_code), containerRows.map((c) => c.label),
+          containerRows.map((c) => c.unit_price), containerRows.map((c) => c.quantity)]
+      );
+    }
 
     if (deductions.length) {
       await client.query(
@@ -200,6 +237,8 @@ async function createOrderWithItems({
       total_amount,
       table_number,
       items: lines,
+      containers: containerRows, 
+      container_fee: containerFee,
       payment_status: tx.status,
       subtotal_amount: totals.subtotal,
       vatable_sales: totals.vatableSales,
@@ -268,7 +307,15 @@ async function getOrderById(id) {
               FROM transaction_items ti
               JOIN menu_items mi ON mi.item_id = ti.item_id
               WHERE ti.transaction_id = t.transaction_id
-            ), '[]'::json) AS items
+            ), '[]'::json) AS items,
+            COALESCE((
+              SELECT json_agg(json_build_object(
+                        'size_code', c.size_code, 'label', c.label,
+                        'unit_price', c.unit_price, 'quantity', c.quantity
+                      ) ORDER BY c.size_code)
+              FROM transaction_containers c
+              WHERE c.transaction_id = t.transaction_id
+            ), '[]'::json) AS containers
       FROM transactions t
       JOIN users u ON u.user_id = t.cashier_id
       JOIN branches b ON b.branch_id = t.branch_id
@@ -327,4 +374,174 @@ async function completeOrder({ id, branch_id = null }) {
   return order;
 }
 
-module.exports = { createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder };
+async function withTx(fn) {
+  const client = await pool.connect();
+  let destroy = false;
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    destroy = isConnectionError(err);
+    try { await client.query('ROLLBACK'); } catch { destroy = true; }
+    throw err;
+  } finally {
+    client.release(destroy);
+  }
+}
+
+// Void: unpaid + still pending only. Puts the stock back and frees the table.
+async function voidOrder({ id, reason, user_id, branch_id = null }) {
+  await withTx(async (client) => {
+    const { rows: [o] } = await client.query(
+      `SELECT transaction_id, branch_id, table_id, status, order_status
+         FROM transactions WHERE transaction_id = $1 FOR UPDATE`, [id]);
+    if (!o || (branch_id && o.branch_id !== branch_id)) throw httpError(404, 'Order not found');
+    if (o.status === 'voided') throw httpError(400, 'This order is already voided');
+    if (o.status === 'paid') throw httpError(400, "A paid order can't be voided here");
+    if (o.order_status !== 'pending') throw httpError(400, "A completed order can't be voided");
+
+    // Reverse the exact stock movements this order made
+    const { rows: moves } = await client.query(
+      `SELECT inventory_id, SUM(quantity_delta) AS delta FROM inventory_movements
+        WHERE reference_type = 'transaction' AND reference_id = $1 AND movement_type = 'sale'
+        GROUP BY inventory_id`, [id]);
+    if (moves.length) {
+      const ids = moves.map((m) => m.inventory_id);
+      const back = moves.map((m) => round3(-Number(m.delta)));
+      const { rows: after } = await client.query(
+        `UPDATE inventory inv SET quantity_on_hand = inv.quantity_on_hand + d.qty, last_updated = NOW()
+          FROM unnest($1::int[], $2::numeric[]) AS d(inventory_id, qty)
+          WHERE inv.inventory_id = d.inventory_id
+          RETURNING inv.inventory_id, inv.quantity_on_hand`, [ids, back]);
+      const afterById = new Map(after.map((r) => [r.inventory_id, Number(r.quantity_on_hand)]));
+      await client.query(
+        `INSERT INTO inventory_movements
+            (inventory_id, movement_type, quantity_delta, quantity_after, reference_type, reference_id, performed_by)
+          SELECT m.inventory_id, 'void', m.qty, m.qty_after, 'transaction', $1, $2
+          FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS m(inventory_id, qty, qty_after)`,
+        [id, user_id, ids, back, ids.map((i) => afterById.get(i))]);
+    }
+    await client.query(
+      `UPDATE transactions SET status = 'voided', voided_at = NOW(), voided_by = $2, void_reason = $3, table_id = NULL
+        WHERE transaction_id = $1`, [id, user_id, reason]);
+    if (o.table_id) await client.query(`UPDATE tables SET status = 'available' WHERE table_id = $1`, [o.table_id]);
+  });
+  return getOrderById(id);
+}
+
+// Transfer: move the whole order to an empty table.
+async function transferOrder({ id, to_table_id, branch_id = null }) {
+  await withTx(async (client) => {
+    const { rows: [o] } = await client.query(
+      `SELECT transaction_id, branch_id, table_id, status, order_status
+          FROM transactions WHERE transaction_id = $1 FOR UPDATE`, [id]);
+    if (!o || (branch_id && o.branch_id !== branch_id)) throw httpError(404, 'Order not found');
+    if (!o.table_id || o.status === 'voided' || o.order_status !== 'pending') {
+      throw httpError(400, 'Only an active dine-in order can be transferred');
+    }
+    if (o.table_id === Number(to_table_id)) throw httpError(400, 'The order is already on that table');
+    const { rows: taken } = await client.query(
+      `UPDATE tables SET status = 'occupied'
+        WHERE table_id = $1 AND branch_id = $2 AND is_active = true AND status = 'available'
+        RETURNING table_id`, [to_table_id, o.branch_id]);
+    if (!taken.length) throw httpError(400, 'That table is not available');
+    await client.query(`UPDATE tables SET status = 'available' WHERE table_id = $1`, [o.table_id]);
+    await client.query(`UPDATE transactions SET table_id = $2 WHERE transaction_id = $1`, [id, to_table_id]);
+  });
+  return getOrderById(id);
+}
+
+// Combine: merge other unpaid dine-in orders into main_id (one bill).
+async function combineOrders({ main_id, other_ids, user_id, branch_id = null }) {
+  const ids = [...new Set([Number(main_id), ...other_ids.map(Number)])];
+  if (ids.length < 2) throw httpError(400, 'Choose at least two different orders to combine');
+  const others = ids.filter((i) => i !== Number(main_id));
+
+  await withTx(async (client) => {
+    const { rows: orders } = await client.query(
+      `SELECT * FROM transactions WHERE transaction_id = ANY($1::int[]) ORDER BY transaction_id FOR UPDATE`, [ids]);
+    if (orders.length !== ids.length) throw httpError(404, 'One of the orders was not found');
+    const main = orders.find((o) => o.transaction_id === Number(main_id));
+    if (branch_id && orders.some((o) => o.branch_id !== branch_id)) throw httpError(404, 'Order not found');
+    if (orders.some((o) => o.branch_id !== main.branch_id)) throw httpError(400, 'Orders must be from the same branch');
+    if (orders.some((o) => o.status !== 'unpaid' || o.order_status !== 'pending' || !o.table_id)) {
+      throw httpError(400, 'Only unpaid, active dine-in orders can be combined');
+    }
+
+    const { rows: mainLines } = await client.query(
+      `SELECT tx_item_id, item_id, quantity, unit_price, note, pwd_applied
+          FROM transaction_items WHERE transaction_id = $1`, [main.transaction_id]);
+
+    for (const oid of others) {
+      const { rows: lines } = await client.query(
+        `SELECT tx_item_id, item_id, quantity, unit_price, note, pwd_applied
+            FROM transaction_items WHERE transaction_id = $1`, [oid]);
+      for (const l of lines) {
+        const m = mainLines.find((x) => x.item_id === l.item_id && Number(x.unit_price) === Number(l.unit_price));
+        if (m) {
+          const qty = Math.min(99, m.quantity + l.quantity);
+          const note = [m.note, l.note].filter(Boolean).filter((n, i, a) => a.indexOf(n) === i).join('; ').slice(0, 120) || null;
+          const pwd = m.pwd_applied && l.pwd_applied;
+          await client.query(
+            `UPDATE transaction_items SET quantity = $2, subtotal = $3, note = $4, pwd_applied = $5 WHERE tx_item_id = $1`,
+            [m.tx_item_id, qty, round2(Number(m.unit_price) * qty), note, pwd]);
+          await client.query(`DELETE FROM transaction_items WHERE tx_item_id = $1`, [l.tx_item_id]);
+          Object.assign(m, { quantity: qty, note, pwd_applied: pwd });
+        } else {
+          await client.query(`UPDATE transaction_items SET transaction_id = $2 WHERE tx_item_id = $1`, [l.tx_item_id, main.transaction_id]);
+          mainLines.push(l);
+        }
+      }
+      await client.query(
+        `INSERT INTO transaction_containers (transaction_id, size_code, label, unit_price, quantity)
+          SELECT $1, size_code, label, unit_price, quantity FROM transaction_containers WHERE transaction_id = $2
+          ON CONFLICT (transaction_id, size_code)
+          DO UPDATE SET quantity = LEAST(99, transaction_containers.quantity + EXCLUDED.quantity)`,
+        [main.transaction_id, oid]);
+      await client.query(`DELETE FROM transaction_containers WHERE transaction_id = $1`, [oid]);
+    }
+
+    const { rows: finalLines } = await client.query(
+      `SELECT unit_price, quantity, pwd_applied FROM transaction_items WHERE transaction_id = $1`, [main.transaction_id]);
+    const { rows: [fee] } = await client.query(
+      `SELECT COALESCE(SUM(unit_price * quantity), 0) AS fee FROM transaction_containers WHERE transaction_id = $1`,
+      [main.transaction_id]);
+    const containerFee = round2(Number(fee.fee));
+    const totals = addFee(
+      calcOrderTotals(finalLines.map((l) => ({ price: Number(l.unit_price), qty: l.quantity, pwd: l.pwd_applied }))),
+      containerFee);
+    const guests = orders.reduce((s, o) => s + (o.guest_count ?? 0), 0) || null;
+    const pick = (k) => orders.map((o) => o[k]).find(Boolean) ?? null;
+
+    await client.query(
+      `UPDATE transactions SET total_amount = $2, subtotal_amount = $3, vatable_sales = $4, vat_amount = $5,
+              vat_exempt_sales = $6, pwd_discount = $7, container_fee = $8, guest_count = $9,
+              customer_name = $10, pwd_name = $11, pwd_id_number = $12
+        WHERE transaction_id = $1`,
+      [main.transaction_id, totals.total, totals.subtotal, totals.vatableSales, totals.vatAmount,
+        totals.vatExemptSales, totals.pwdDiscount, containerFee, guests,
+        main.customer_name ?? pick('customer_name'), main.pwd_name ?? pick('pwd_name'), main.pwd_id_number ?? pick('pwd_id_number')]);
+
+    // Stock already consumed by the other orders now belongs to the main order (so a later void restores all of it)
+    await client.query(
+      `UPDATE inventory_movements SET reference_id = $1
+        WHERE reference_type = 'transaction' AND reference_id = ANY($2::int[])`, [main.transaction_id, others]);
+
+    await client.query(
+      `UPDATE tables SET status = 'available'
+        WHERE table_id IN (SELECT table_id FROM transactions WHERE transaction_id = ANY($1::int[]))`, [others]);
+    await client.query(
+      `UPDATE transactions SET status = 'voided', voided_at = NOW(), voided_by = $2,
+              void_reason = $3, merged_into = $4, table_id = NULL
+        WHERE transaction_id = ANY($1::int[])`,
+      [others, user_id, `Combined into order #${main.transaction_id}`, main.transaction_id]);
+  });
+  return getOrderById(main_id);
+}
+
+module.exports = {
+  createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder,
+  voidOrder, transferOrder, combineOrders,
+};

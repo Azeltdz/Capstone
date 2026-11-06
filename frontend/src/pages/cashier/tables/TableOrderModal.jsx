@@ -12,13 +12,17 @@ import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
 import { formatOrderNumber, formatPeso, paymentLabel } from "../../../utils/format";
 import { calcChange } from "../../../utils/pricing";
 import { formatGcashRef } from "../../../validation/gcash";
+import { Ban, ArrowRightLeft, Combine } from "lucide-react";
+import { VoidDialog, TransferDialog, CombineDialog } from "../../../components/tables/TableActionDialogs";
 
 export default function TableOrderModal({ table, onClose }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearError, setClearError] = useState("");
+  const [dialog, setDialog] = useState(null);
   useModal(() => {
-    if (!confirmClear) onClose();
+    if (!confirmClear && !dialog) onClose();
   });
+
 
   const { data: order, isLoading, error } = useOrder(table.seated_transaction_id);
   const complete = useUpdateOrderStatus();
@@ -100,6 +104,17 @@ export default function TableOrderModal({ table, onClose }) {
                   ))}
                 </ul>
 
+                {order.containers?.length > 0 && (
+                  <ul className="table-modal__items">
+                    {order.containers.map((c) => (
+                      <li className="table-modal__item" key={c.size_code}>
+                        <span className="table-modal__name"><span className="table-modal__qty">{c.quantity}×</span> Container {c.label}</span>
+                        <span className="table-modal__amount">{formatPeso(Number(c.unit_price) * c.quantity)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
                 <div className="table-modal__totals">
                   {Number(order.pwd_discount) > 0 && (
                     <p className="table-modal__line">
@@ -154,6 +169,11 @@ export default function TableOrderModal({ table, onClose }) {
             <div className="table-modal__foot">
               <div className="table-modal__foot-start">
                 <PrintReceiptButton orderId={order.transaction_id} copy={!unpaid} />
+                <button type="button" className="btn-outline" onClick={() => setDialog("void")} disabled={!unpaid || order.order_status !== "pending"}
+                  title={unpaid ? undefined : "Paid orders can't be voided here"}><Ban size={16} aria-hidden="true" /> Void</button>
+                <button type="button" className="btn-outline" onClick={() => setDialog("combine")} disabled={!unpaid}
+                  title={unpaid ? undefined : "Only unpaid bills can be combined"}><Combine size={16} aria-hidden="true" /> Combine</button>
+                <button type="button" className="btn-outline" onClick={() => setDialog("transfer")}><ArrowRightLeft size={16} aria-hidden="true" /> Transfer</button>
               </div>
               {order.order_status === "pending" && (
                 <button type="button" className="btn-outline" onClick={markCompleted} disabled={complete.isPending}>
@@ -187,6 +207,9 @@ export default function TableOrderModal({ table, onClose }) {
           onCancel={() => setConfirmClear(false)}
         />
       )}
+      {dialog === "void" && <VoidDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
+      {dialog === "transfer" && <TransferDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
+      {dialog === "combine" && <CombineDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
     </>
   );
 }

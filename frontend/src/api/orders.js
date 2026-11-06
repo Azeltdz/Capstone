@@ -34,3 +34,24 @@ export function updateOrderStatus(orderId, body) {
     body: JSON.stringify(body),
   });
 }
+
+export function voidOrder(orderId, body) {
+  return apiFetch(`/api/orders/${orderId}/void`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function transferOrder(orderId, body) {
+  return apiFetch(`/api/orders/${orderId}/transfer`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function combineOrders(body) {
+  return apiFetch("/api/orders/combine", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}

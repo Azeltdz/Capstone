@@ -10,8 +10,9 @@ import PaymentModal from "../../components/payment/PaymentModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { usePlaceOrder } from "../../hooks/useOrders";
 import { validateOrderForm } from "../../validation/orderSchemas";
-import { calcOrderTotals } from "../../utils/pricing";
+import { addFee, calcOrderTotals, containerFee } from "../../utils/pricing";
 import { formatPeso } from "../../utils/format";
+import { printKitchenTicket } from "../../utils/kitchenTicket";
 
 const NO_PWD = { enabled: false, name: "", id: "" };
 
@@ -22,6 +23,7 @@ export default function POSView() {
   const [guests, setGuests] = useState(null);
   const [pendingTable, setPendingTable] = useState(null); // table waiting for its guest count
   const [cart, setCart] = useState({});
+  const [containers, setContainers] = useState({});
   const [customerName, setCustomerName] = useState("");
   const [pwd, setPwd] = useState(NO_PWD);
   const [payTiming, setPayTiming] = useState("now");
@@ -37,8 +39,11 @@ export default function POSView() {
   const lines = useMemo(() => Object.values(cart), [cart]);
   const form = useMemo(() => validateOrderForm({ lines, customerName, pwd }), [lines, customerName, pwd]);
   const total = useMemo(
-    () => calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))).total,
-    [lines, pwd.enabled]
+    () => addFee(
+      calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))),
+      containerFee(containers)
+    ).total,
+    [lines, pwd.enabled, containers]
   );
 
   const itemCount = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines]);
@@ -67,6 +72,7 @@ export default function POSView() {
     setGuests(null);
     setPendingTable(null);
     setCart({});
+    setContainers({});
     setCustomerName("");
     setPwd(NO_PWD);
     setPayTiming("now");
@@ -127,6 +133,12 @@ export default function POSView() {
       setCart((prev) => Object.fromEntries(Object.entries(prev).map(([k, l]) => [k, { ...l, pwd: true }])));
     }
   }
+  const handleContainer = (code, qty) =>
+    setContainers((prev) => {
+      const next = { ...prev };
+      if (qty <= 0) delete next[code]; else next[code] = Math.min(99, qty);
+      return next;
+    });
 
   // Place the order
   function handleSubmit() {
@@ -152,6 +164,9 @@ export default function POSView() {
         ...(pwd.enabled && l.pwd ? { pwd: true } : {}),
       })),
       ...(v.customerName ? { customer_name: v.customerName } : {}),
+      ...(Object.keys(containers).length
+        ? { containers: Object.entries(containers).map(([code, quantity]) => ({ code, quantity })) }
+        : {}),
       ...(mode === "dine-in" ? { table_id: table.table_id, guest_count: guests } : {}),
       ...(pwdDetails && (pwdDetails.name || pwdDetails.id_number) ? { pwd: pwdDetails } : {}),
     };
@@ -160,6 +175,7 @@ export default function POSView() {
       onSuccess: (data) => {
         setShowPayment(false);
         setPlacedOrder(data.order);
+        try { printKitchenTicket(data.order); } catch { toast.error("Couldn't open the kitchen ticket. Use the Print kitchen ticket button."); }
       },
       onError: (err) => {
         const unsure = err.status >= 500 || err.status === undefined;
@@ -209,6 +225,8 @@ export default function POSView() {
                 onQtyChange={handleQtyChange}
                 onNoteChange={handleNote}
                 onTogglePwd={handleTogglePwd}
+                containers={containers}
+                onContainerChange={handleContainer}
                 customerName={customerName}
                 onCustomerName={setCustomerName}
                 pwd={pwd}

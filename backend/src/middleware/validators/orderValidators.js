@@ -77,6 +77,14 @@ const placeOrderRules = [
     if (req.body.order_type !== 'dine-in' && value) throw new Error('table_id is only for dine-in orders');
     return true;
   }),
+  body('containers').optional({ nullable: true }).isArray({ max: 3 }).withMessage('containers must be a list'),
+  body('containers.*.code').isIn(['RA750', 'RA500', 'RA1600']).withMessage('Unknown container size'),
+  body('containers.*.quantity').isInt({ min: 1, max: 99 }).withMessage('Container quantity must be 1 to 99'),
+  body('containers').custom((list) => {
+    const codes = (list ?? []).map((c) => c.code);
+    if (new Set(codes).size !== codes.length) throw new Error('Each container size can only appear once');
+    return true;
+  }),
   // PWD details are optional. If given they must look sane.
   body('pwd').optional({ nullable: true }).isObject().withMessage('pwd must be an object'),
   body('pwd.name').optional({ values: 'falsy' }).isString().withMessage('PWD name must be text')
@@ -116,4 +124,26 @@ const orderStatusRules = [
   validate,
 ];
 
-module.exports = { placeOrderRules, orderIdRule, listOrdersRules, settlePaymentRules, orderStatusRules };
+const voidOrderRules = [
+  param('id').isInt({ min: 1, max: MAX_ID }).withMessage('Invalid order'),
+  body('reason').isString().withMessage('A reason is required').bail().trim()
+    .isLength({ min: 3, max: 200 }).withMessage('Reason must be 3 to 200 characters')
+    .matches(SAFE_TEXT).withMessage('Reason contains characters that are not allowed'),
+  validate,
+];
+const transferRules = [
+  param('id').isInt({ min: 1, max: MAX_ID }).withMessage('Invalid order'),
+  body('to_table_id').isInt({ min: 1, max: MAX_ID }).withMessage('Choose a table'),
+  validate,
+];
+const combineRules = [
+  body('main_id').isInt({ min: 1, max: MAX_ID }).withMessage('Invalid order'),
+  body('other_ids').isArray({ min: 1, max: 9 }).withMessage('Choose 1 to 9 orders to combine'),
+  body('other_ids.*').isInt({ min: 1, max: MAX_ID }).withMessage('Invalid order'),
+  validate,
+];
+
+module.exports = {
+  placeOrderRules, orderIdRule, listOrdersRules, settlePaymentRules, orderStatusRules,
+  voidOrderRules, transferRules, combineRules,
+};

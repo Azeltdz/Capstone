@@ -1,3 +1,5 @@
+import { CONTAINERS } from "../constants/containers";
+
 export const VAT_RATE = 0.12;
 export const PWD_DISCOUNT_RATE = 0.2;
 
@@ -42,4 +44,20 @@ export function cashSuggestions(total, max = 4) {
     if (v > t) out.add(v);
   }
   return [...out].sort((a, b) => a - b).slice(0, max).map((c) => c / 100);
+}
+
+export function containerFee(containers = {}) {
+  return round2(CONTAINERS.reduce((s, c) => s + c.price * (containers[c.code] ?? 0), 0));
+}
+
+export function addFee(totals, fee) {
+  if (!(fee > 0)) return totals;
+  const vatable = round2(fee / (1 + VAT_RATE));
+  return {
+    ...totals,
+    subtotal: round2(totals.subtotal + fee),
+    vatableSales: round2(totals.vatableSales + vatable),
+    vatAmount: round2(totals.vatAmount + (fee - vatable)),
+    total: round2(totals.total + fee),
+  };
 }

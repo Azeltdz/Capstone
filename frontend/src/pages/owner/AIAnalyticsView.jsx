@@ -5,45 +5,87 @@ import {
   Chart as ChartJS, CategoryScale, LinearScale, BarController,
   LineController, BarElement, LineElement, PointElement, Tooltip, Legend,
 } from "chart.js";
-import { TrendingUp, TrendingDown, Minus, Package, AlertTriangle, X, ArrowRightLeft, Boxes } from "lucide-react";
+import {
+  AlertTriangle, ArrowRight, ArrowRightLeft, BarChart3, Boxes, CalendarDays, ChevronDown, ChevronUp,
+  CircleCheck, Clock, Minus, Package, RefreshCw, Store, TrendingDown, TrendingUp, UtensilsCrossed, X,
+} from "lucide-react";
 import { format, parseISO } from "date-fns";
 import toast from "react-hot-toast";
+import StatCard from "../../components/StatCard";
+import Dialog from "../../components/Dialog";
+import Pagination from "../../components/Pagination";
 import { useBranches } from "../../hooks/useBranches";
 import { useTrends, useProcurement, useBranchAnomalies, useRefreshForecasts, useAllocation } from "../../hooks/useAnalytics";
 import { useRecordTransfer, useTransferHistory } from "../../hooks/useTransfers";
 
 ChartJS.register(CategoryScale, LinearScale, BarController, LineController, BarElement, LineElement, PointElement, Tooltip, Legend);
+ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
 const COLOR_SELECTED = "#f59e0b"; // the day the owner clicked
 const COLOR_HIGH = "#3b82f6";     // above the moving average
 const COLOR_NORMAL = "#1e3a5f";
 const COLOR_AVG_LINE = "#d97706";
+const GRID = "#e2e5ea";
+const MUTED = "#6b7280";
+
+const PREVIEW = 5;          // rows shown before "Show more"
+const HISTORY_PREVIEW = 3;
+const MORE_STEP = 5;
 
 const TREND_META = {
-  increasing: { label: "Increasing", badge: "badge-good", Icon: TrendingUp },
-  decreasing: { label: "Decreasing", badge: "badge-flag", Icon: TrendingDown },
-  stable: { label: "Stable", badge: "badge-card", Icon: Minus },
-  insufficient_data: { label: "Not enough data", badge: "badge-muted", Icon: Minus },
+  increasing: { label: "Increasing", variant: "ok", Icon: TrendingUp },
+  decreasing: { label: "Decreasing", variant: "warn", Icon: TrendingDown },
+  stable: { label: "Stable", variant: "info", Icon: Minus },
+  insufficient_data: { label: "Not enough data", variant: "neutral", Icon: Minus },
 };
 
-function TrendBadge({ trend }) {
-  const { label, badge, Icon } = TREND_META[trend] ?? TREND_META.insufficient_data;
-  return (
-    <span className={`badge ${badge}`} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-      <Icon size={14} /> {label}
-    </span>
-  );
-}
-
-const STOCK_BADGE = {
-  low: { label: "Low", className: "badge-flag" },
-  ok: { label: "OK", className: "badge-good" },
-  surplus: { label: "Surplus", className: "badge-card" },
-  idle: { label: "Not used", className: "badge-muted" },
+const STOCK_CHIP = {
+  low: { label: "Low", variant: "warn" },
+  ok: { label: "OK", variant: "ok" },
+  surplus: { label: "Surplus", variant: "info" },
+  idle: { label: "Not used", variant: "neutral" },
 };
 
 const dayLabel = (iso) => format(parseISO(iso), "EEE d");
 const formatPct = (n) => `${n > 0 ? "+" : ""}${Math.round(n)}%`;
+
+function TrendChip({ trend }) {
+  const { label, variant, Icon } = TREND_META[trend] ?? TREND_META.insufficient_data;
+  return (
+    <span className={`ui-chip ui-chip--${variant}`}>
+      <Icon size={14} aria-hidden="true" /> {label}
+    </span>
+  );
+}
+
+// "Show more / Show less" for long lists.
+function ShowMore({ total, shown, base, onChange }) {
+  if (total <= base) return null;
+  return (
+    <div className="ana-more">
+      {shown < total && (
+        <button type="button" className="ui-btn" onClick={() => onChange(Math.min(total, shown + MORE_STEP))}>
+          <ChevronDown size={16} aria-hidden="true" /> Show more ({total - shown})
+        </button>
+      )}
+      {shown > base && (
+        <button type="button" className="ui-btn ui-btn--ghost" onClick={() => onChange(base)}>
+          <ChevronUp size={16} aria-hidden="true" /> Show less
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PanelTitle({ icon: Icon, tone = "navy", id, children }) {
+  const toneClass = tone === "navy" ? "" : ` panel-icon--${tone}`;
+  return (
+    <h3 className="panel-title panel-title-icon" id={id}>
+      <span className={`panel-icon${toneClass}`} aria-hidden="true"><Icon size={16} /></span>
+      {children}
+    </h3>
+  );
+}
 
 export default function AIAnalyticsView() {
   const [branchId, setBranchId] = useState("all");
@@ -51,6 +93,11 @@ export default function AIAnalyticsView() {
   const [selectedDay, setSelectedDay] = useState(null);
   const [showAnomalies, setShowAnomalies] = useState(false);
   const [confirmKey, setConfirmKey] = useState(null); // the transfer waiting for "Yes, move it"
+  const [procShown, setProcShown] = useState(PREVIEW);
+  const [transShown, setTransShown] = useState(PREVIEW);
+  const [histShown, setHistShown] = useState(HISTORY_PREVIEW);
+  const [trendSize, setTrendSize] = useState(10);
+  const [usageSize, setUsageSize] = useState(10);
 
   const scope = branchId === "all" ? null : Number(branchId);
 
@@ -70,18 +117,11 @@ export default function AIAnalyticsView() {
     refreshForecasts();
   }, [refreshForecasts]);
 
-  useEffect(() => {
-    if (!showAnomalies) return;
-    const onKey = (e) => e.key === "Escape" && setShowAnomalies(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [showAnomalies]);
-
   const items = useMemo(() => trends.data?.items ?? [], [trends.data]);
   const info = trends.data?.scope;
   const selected = items.find((i) => i.item_id === itemId) ?? items[0] ?? null;
   const scopeName =
-    scope == null ? "All Branches" : activeBranches.find((b) => b.branch_id === scope)?.branch_name ?? "";
+    scope == null ? "All branches" : activeBranches.find((b) => b.branch_id === scope)?.branch_name ?? "";
 
   async function handleRecord(t) {
     try {
@@ -102,6 +142,9 @@ export default function AIAnalyticsView() {
   function changeBranch(value) {
     setBranchId(value);
     setSelectedDay(null);
+    setProcShown(PREVIEW);
+    setTransShown(PREVIEW);
+    setConfirmKey(null);
   }
 
   function changeItem(id) {
@@ -118,17 +161,18 @@ export default function AIAnalyticsView() {
         datasets: [
           {
             type: "bar",
-            label: "Daily Sales",
+            label: "Daily sales",
             data: selected.series.map((s) => s.quantity),
             backgroundColor: selected.series.map((s, i) =>
               i === selectedDay ? COLOR_SELECTED : s.quantity > avg ? COLOR_HIGH : COLOR_NORMAL
             ),
             borderRadius: 4,
+            maxBarThickness: 36,
             order: 2,
           },
           {
             type: "line",
-            label: `${selected.series.length}-Day Moving Avg`,
+            label: `${selected.series.length}-day moving avg`,
             data: selected.series.map(() => avg),
             borderColor: COLOR_AVG_LINE,
             borderDash: [6, 4],
@@ -142,15 +186,26 @@ export default function AIAnalyticsView() {
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        resizeDelay: 200,
         plugins: {
-          legend: { position: "bottom", labels: { boxWidth: 14 } },
+          legend: { position: "bottom", labels: { boxWidth: 14, color: "#374151", font: { size: 12 } } },
           tooltip: {
+            backgroundColor: "#ffffff",
+            titleColor: "#1a1a1a",
+            bodyColor: "#4b5563",
+            borderColor: GRID,
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 10,
             callbacks: {
               label: (ctx) => (ctx.dataset.type === "line" ? `Moving avg: ${avg}` : `${ctx.parsed.y} servings sold`),
             },
           },
         },
-        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+        scales: {
+          x: { grid: { display: false }, border: { display: false }, ticks: { color: MUTED, font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 } },
+          y: { beginAtZero: true, grid: { color: GRID, drawTicks: false }, border: { display: false }, ticks: { color: MUTED, font: { size: 11 }, precision: 0, maxTicksLimit: 6 } },
+        },
         onClick: (_evt, elements) => {
           const bar = elements.find((el) => el.datasetIndex === 0);
           if (bar) setSelectedDay((prev) => (prev === bar.index ? null : bar.index));
@@ -167,87 +222,173 @@ export default function AIAnalyticsView() {
 
   const flagged = (anomalies.data?.branches ?? []).filter((b) => b.flagged);
   const procurementItems = procurement.data?.items ?? [];
+  const urgentCount = procurementItems.filter((p) => p.urgent).length;
 
   const transfers = (allocation.data?.transfers ?? []).filter(
     (t) => scope == null || t.from_branch_id === scope || t.to_branch_id === scope
   );
   const usageRows = (allocation.data?.usage ?? []).filter((u) => scope == null || u.branch_id === scope);
+  const recent = history.data ?? [];
+
+  // ---------- pagination (trend summary + usage table) ----------
+  const trendKey = JSON.stringify({ scope, trendSize });
+  const [trendPageState, setTrendPageState] = useState({ key: trendKey, page: 1 });
+  const trendPageCount = Math.max(1, Math.ceil(items.length / trendSize));
+  const trendPage = Math.min(trendPageState.key === trendKey ? trendPageState.page : 1, trendPageCount);
+  const trendRows = items.slice((trendPage - 1) * trendSize, trendPage * trendSize);
+
+  const usageKey = JSON.stringify({ scope, usageSize });
+  const [usagePageState, setUsagePageState] = useState({ key: usageKey, page: 1 });
+  const usagePageCount = Math.max(1, Math.ceil(usageRows.length / usageSize));
+  const usagePage = Math.min(usagePageState.key === usageKey ? usagePageState.page : 1, usagePageCount);
+  const usagePageRows = usageRows.slice((usagePage - 1) * usageSize, usagePage * usageSize);
+
+  // ---------- toolbar ----------
+  const refreshAll = () =>
+    Promise.all([trends.refetch(), procurement.refetch(), anomalies.refetch(), allocation.refetch(), history.refetch()]);
+  const isRefreshing = trends.isFetching || procurement.isFetching || anomalies.isFetching || allocation.isFetching;
+  const updatedAt = Math.max(trends.dataUpdatedAt, procurement.dataUpdatedAt, allocation.dataUpdatedAt);
+  const updatedLabel = updatedAt ? format(new Date(updatedAt), "h:mm a") : "";
 
   return (
-    <>
-      <div className="view-header">
-        <h2 className="view-title">Analytics &amp; Procurement Recommendations</h2>
-        <div className="view-filters">
-          <select
-            className="select-input"
-            value={branchId}
-            onChange={(e) => changeBranch(e.target.value)}
-            aria-label="Branch"
-          >
-            <option value="all">All Branches</option>
-            {activeBranches.map((b) => (
-              <option key={b.branch_id} value={String(b.branch_id)}>
-                {b.branch_name}
-              </option>
-            ))}
-          </select>
+    <div className="ana">
+      {/* ----- toolbar ----- */}
+      <div className="dash-bar">
+        <span className="dash-updated">
+          {updatedLabel && (
+            <>
+              <Clock size={14} aria-hidden="true" /> Updated {updatedLabel}
+            </>
+          )}
+        </span>
+
+        <div className="dash-bar__filters">
+          <label className="dash-select">
+            <span className="sr-only">Branch</span>
+            <Store className="dash-select__icon" size={16} aria-hidden="true" />
+            <select className="dash-select__control" value={branchId} onChange={(e) => changeBranch(e.target.value)}>
+              <option value="all">All branches</option>
+              {activeBranches.map((b) => (
+                <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
+              ))}
+            </select>
+          </label>
+
+          <button type="button" className="dash-refresh" onClick={refreshAll} disabled={isRefreshing} aria-label="Refresh analytics">
+            <RefreshCw size={16} className={isRefreshing ? "is-spinning" : ""} aria-hidden="true" />
+            <span>{isRefreshing ? "Refreshing…" : "Refresh"}</span>
+          </button>
         </div>
       </div>
 
-      <div className="analytics-grid">
-        <div className="panel" style={{ opacity: trends.isFetching && !trends.isLoading ? 0.6 : 1 }}>
+      {/* ----- summary ----- */}
+      <section className="kpi-grid" aria-label="Analytics summary">
+        <StatCard
+          icon={Package}
+          tone="orange"
+          label="Reorder alerts"
+          value={procurement.data ? procurementItems.length : "—"}
+          change={
+            !procurement.data ? "Calculating…"
+            : urgentCount ? `${urgentCount} urgent`
+            : procurementItems.length ? "None urgent"
+            : "Stock covers demand"
+          }
+          changeType={urgentCount ? "warn" : "up"}
+          trend={!procurement.data ? undefined : urgentCount ? "alert" : "ok"}
+        />
+        <StatCard
+          icon={ArrowRightLeft}
+          tone="blue"
+          label="Transfers suggested"
+          value={allocation.data ? transfers.length : "—"}
+          change={!allocation.data ? "Checking stock…" : transfers.length ? "Move stock before ordering" : "No spare stock to share"}
+          changeType="muted"
+        />
+        <StatCard
+          icon={AlertTriangle}
+          tone="purple"
+          label="Branch flags"
+          value={anomalies.data ? flagged.length : "—"}
+          change={
+            !anomalies.data ? "Checking branches…"
+            : flagged.length ? flagged.map((b) => b.branch_name).join(", ")
+            : "All on usual pace"
+          }
+          changeType={flagged.length ? "warn" : "up"}
+          trend={!anomalies.data ? undefined : flagged.length ? "alert" : "ok"}
+        />
+        <StatCard
+          icon={CalendarDays}
+          tone="green"
+          label="Days of data"
+          value={info ? info.days_of_data : "—"}
+          change={info ? `Completed days, last ${info.window_days} days` : "Loading…"}
+          changeType="muted"
+        />
+      </section>
+
+      <div className="ana-grid">
+        {/* ----- sales trend ----- */}
+        <section className={`panel ana-panel${trends.isFetching && !trends.isLoading ? " is-stale" : ""}`} aria-labelledby="ana-trend-title">
           <div className="panel-header-row">
-            <h3 className="panel-title">
-              {info?.days_of_data ? `${info.days_of_data}-Day ` : ""}Sales Trend
-              {selected ? ` — ${selected.item_name}` : ""} ({scopeName})
-            </h3>
-            <div className="view-filters">
+            <PanelTitle icon={BarChart3} id="ana-trend-title">
+              Sales trend
+              <span className="panel-chip">{scopeName}</span>
+            </PanelTitle>
+
+            <label className="dash-select ana-item-select">
+              <span className="sr-only">Menu item</span>
+              <UtensilsCrossed className="dash-select__icon" size={16} aria-hidden="true" />
               <select
-                className="select-input select-sm"
+                className="dash-select__control"
                 value={selected?.item_id ?? ""}
                 onChange={(e) => changeItem(Number(e.target.value))}
                 disabled={items.length === 0}
-                aria-label="Menu item"
               >
-                {items.map((m) => (
-                  <option key={m.item_id} value={m.item_id}>
-                    {m.item_name}
-                  </option>
-                ))}
+                {items.length === 0 && <option value="">No items</option>}
+                {items.map((m) => <option key={m.item_id} value={m.item_id}>{m.item_name}</option>)}
               </select>
-            </div>
+            </label>
           </div>
 
-          {trends.isLoading && <p className="loading-text">Loading analytics…</p>}
+          {info && info.days_of_data > 0 && (
+            <p className="panel-sub">
+              {format(parseISO(info.period_start), "MMM d")} – {format(parseISO(info.period_end), "MMM d")} · {info.days_of_data} completed day
+              {info.days_of_data === 1 ? "" : "s"}. Today's sales are excluded until the day ends.
+            </p>
+          )}
+
+          {trends.isLoading && <div className="skeleton skeleton-chart" aria-busy="true" aria-label="Loading analytics" />}
 
           {trends.error && !trends.data && (
-            <div>
-              <p className="error-text">Couldn't load analytics. {trends.error.message}</p>
-              <button className="btn btn-navy" onClick={() => trends.refetch()}>Try again</button>
+            <div className="ui-state ui-state--error" role="alert">
+              <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+              <p className="ui-state__title">Couldn't load analytics</p>
+              <p className="ui-state__text">{trends.error.message}</p>
+              <button type="button" className="ui-btn" onClick={() => trends.refetch()}>Try again</button>
             </div>
           )}
 
           {info && info.days_of_data === 0 && (
-            <p className="loading-text">
-              No completed days of sales yet. Analytics use full days only, so today's sales appear tomorrow.
-            </p>
+            <div className="ui-state">
+              <span className="ui-state__icon" aria-hidden="true"><CalendarDays size={22} /></span>
+              <p className="ui-state__title">No completed days yet</p>
+              <p className="ui-state__text">Analytics use full days only, so today's sales appear tomorrow.</p>
+            </div>
           )}
 
           {info && info.days_of_data > 0 && items.length === 0 && (
-            <p className="loading-text">No sales recorded for {scopeName} in this period.</p>
-          )}
-
-          {info && info.days_of_data > 0 && (
-            <p className="panel-sub">
-              Based on {info.days_of_data} completed day{info.days_of_data === 1 ? "" : "s"} (
-              {format(parseISO(info.period_start), "MMM d")} – {format(parseISO(info.period_end), "MMM d")}).
-              Today's sales are excluded until the day ends.
-            </p>
+            <div className="ui-state">
+              <span className="ui-state__icon" aria-hidden="true"><BarChart3 size={22} /></span>
+              <p className="ui-state__title">No sales in this period</p>
+              <p className="ui-state__text">Nothing was sold at {scopeName} in the analysed days.</p>
+            </div>
           )}
 
           {selected && chart && (
             <>
-              <div style={{ height: 260 }}>
+              <div className="chart-box ana-chart">
                 <Bar
                   data={chart.data}
                   options={chart.options}
@@ -259,362 +400,421 @@ export default function AIAnalyticsView() {
               </div>
 
               {day && (
-                <div
-                  style={{
-                    display: "flex", alignItems: "center", justifyContent: "space-between",
-                    marginTop: "0.5rem", padding: "0.5rem 0.75rem", borderRadius: 6,
-                    background: "rgba(245, 158, 11, 0.12)", border: "1px solid rgba(245, 158, 11, 0.4)",
-                    fontSize: "0.875rem",
-                  }}
-                >
+                <div className="ana-day" role="status">
                   <span>
-                    <strong>{dayLabel(day.date)}:</strong> {day.quantity} servings sold —{" "}
+                    <strong>{dayLabel(day.date)}:</strong> {day.quantity} servings sold ·{" "}
                     {dayVsAvg > 0
                       ? `${Math.round(dayVsAvg)}% above the average`
                       : dayVsAvg < 0
                       ? `${Math.abs(Math.round(dayVsAvg))}% below the average`
                       : "right at the average"}
                   </span>
-                  <button
-                    onClick={() => setSelectedDay(null)}
-                    style={{ background: "none", border: "none", cursor: "pointer", display: "flex" }}
-                    aria-label="Clear selected day"
-                  >
-                    <X size={14} />
+                  <button type="button" className="ui-icon-btn" onClick={() => setSelectedDay(null)} aria-label="Clear selected day">
+                    <X size={16} aria-hidden="true" />
                   </button>
                 </div>
               )}
 
-              <div className="mini-stat-row">
-                <div className="mini-stat">
-                  <span className="mini-stat-label">{selected.series.length}-Day Moving Avg</span>
-                  <span className="mini-stat-value">{selected.moving_average}</span>
-                  <span className="mini-stat-sub">servings/day</span>
+              <div className="ana-stats">
+                <div className="ana-stat">
+                  <span className="ana-stat__label">{selected.series.length}-day moving avg</span>
+                  <span className="ana-stat__value">{selected.moving_average}</span>
+                  <span className="ana-stat__sub">servings per day</span>
                 </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">Trend Direction</span>
-                  <span className="mini-stat-value" style={{ fontSize: "1rem" }}>
-                    <TrendBadge trend={selected.trend} />
-                  </span>
-                  <span className="mini-stat-sub">
+                <div className="ana-stat">
+                  <span className="ana-stat__label">Trend direction</span>
+                  <span className="ana-stat__value"><TrendChip trend={selected.trend} /></span>
+                  <span className="ana-stat__sub">
                     {selected.percent_change == null
-                      ? `Needs at least 4 days (have ${selected.series.length})`
-                      : `${formatPct(selected.percent_change)} vs earlier in the period`}
+                      ? `Needs 4+ days (have ${selected.series.length})`
+                      : `${formatPct(selected.percent_change)} vs earlier`}
                   </span>
                 </div>
-                <div className="mini-stat">
-                  <span className="mini-stat-label">Demand Rank</span>
-                  <span className="mini-stat-value">#{selected.rank}</span>
-                  <span className="mini-stat-sub">of {items.length} items sold</span>
+                <div className="ana-stat">
+                  <span className="ana-stat__label">Demand rank</span>
+                  <span className="ana-stat__value">#{selected.rank}</span>
+                  <span className="ana-stat__sub">of {items.length} items sold</span>
                 </div>
               </div>
 
-              <h3 className="panel-title panel-title-spaced">All Menu Items — Trend Summary ({scopeName})</h3>
-              <div className="table-wrap">
-                <table className="data-table">
+              <h4 className="ana-heading">All items</h4>
+              <div className="ana-table-wrap">
+                <table className="ana-table">
                   <thead>
                     <tr>
-                      <th>Item</th>
-                      <th>Avg / day</th>
-                      <th>Trend</th>
-                      <th>Recommendation</th>
+                      <th scope="col">Item</th>
+                      <th scope="col">Avg / day</th>
+                      <th scope="col">Trend</th>
+                      <th scope="col">Recommendation</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((row) => (
-                      <tr key={row.item_id} className={row.item_id === selected.item_id ? "row-highlight" : undefined}>
-                        <td>
-                          <button type="button" className="action-link" onClick={() => changeItem(row.item_id)}>
+                    {trendRows.map((row) => (
+                      <tr key={row.item_id} className={`ana-row${row.item_id === selected.item_id ? " ana-row--selected" : ""}`}>
+                        <td className="ana-td--name">
+                          <button type="button" className="ana-link" onClick={() => changeItem(row.item_id)} aria-current={row.item_id === selected.item_id}>
                             {row.item_name}
                           </button>
                         </td>
-                        <td>{row.moving_average}</td>
-                        <td><TrendBadge trend={row.trend} /></td>
-                        <td>{row.recommendation}</td>
+                        <td data-label="Avg / day" className="ana-num">{row.moving_average}</td>
+                        <td data-label="Trend"><TrendChip trend={row.trend} /></td>
+                        <td data-label="Recommendation" className="ana-rec">{row.recommendation}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+
+              <Pagination
+                page={trendPage}
+                pageCount={trendPageCount}
+                total={items.length}
+                pageSize={trendSize}
+                onPage={(p) => setTrendPageState({ key: trendKey, page: p })}
+                onPageSize={setTrendSize}
+              />
             </>
           )}
-        </div>
+        </section>
 
-        <div className="analytics-side">
-          <div className="panel panel-ai" style={{ opacity: procurement.isFetching && !procurement.isLoading ? 0.6 : 1 }}>
-            <h3 className="panel-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Package size={18} /> Procurement Recommendations
-            </h3>
+        {/* ----- right column ----- */}
+        <div className="ana-side">
+          {/* procurement */}
+          <section className={`panel ana-panel${procurement.isFetching && !procurement.isLoading ? " is-stale" : ""}`} aria-labelledby="ana-proc-title">
+            <div className="panel-header-row">
+              <PanelTitle icon={Package} tone="orange" id="ana-proc-title">
+                Procurement
+                {procurement.data && procurementItems.length > 0 && <span className="panel-count">{procurementItems.length}</span>}
+              </PanelTitle>
+            </div>
 
             {procurement.data && (
               <p className="panel-sub">
-                Sized to cover the next {procurement.data.horizon_days} days (
-                {procurement.data.lead_time_days} days supplier lead time + {procurement.data.safety_stock_days} days safety stock).
+                Covers the next {procurement.data.horizon_days} days ({procurement.data.lead_time_days} days supplier lead time +{" "}
+                {procurement.data.safety_stock_days} days safety stock).
               </p>
             )}
-            {procurement.isLoading && <p className="loading-text">Calculating…</p>}
+
+            {procurement.isLoading && (
+              <div className="ui-skeleton" aria-busy="true">
+                {Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+              </div>
+            )}
+
             {procurement.error && !procurement.data && (
-              <p className="error-text">Couldn't load recommendations. {procurement.error.message}</p>
+              <div className="ui-state ui-state--error ui-state--compact" role="alert">
+                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+                <p className="ui-state__title">Couldn't load recommendations</p>
+                <p className="ui-state__text">{procurement.error.message}</p>
+                <button type="button" className="ui-btn" onClick={() => procurement.refetch()}>Try again</button>
+              </div>
             )}
 
             {procurement.data && procurementItems.length === 0 && (
-              <p className="loading-text">
-                No reorders needed. Current stock covers projected demand for every ingredient.
-              </p>
+              <div className="ui-state ui-state--compact">
+                <span className="ui-state__icon" aria-hidden="true"><CircleCheck size={22} /></span>
+                <p className="ui-state__title">No reorders needed</p>
+                <p className="ui-state__text">Current stock covers projected demand for every ingredient.</p>
+              </div>
             )}
 
             {procurementItems.length > 0 && (
-              <ul className="procurement-list">
-                {procurementItems.map((p) => (
-                  <li key={`${p.branch_id}-${p.ingredient_id}`}>
-                    <span>
-                      {p.ingredient_name}
-                      {scope == null && <span className="modal-muted"> · {p.branch_name}</span>}
-                      {p.urgent && (
-                        <span className="badge badge-flag" style={{ marginLeft: 6 }}>Urgent</span>
-                      )}
-                      <small className="modal-muted" style={{ display: "block" }}>
-                        {p.days_of_cover != null && `Stock lasts about ${p.days_of_cover} days`}
-                        {p.used_by.length > 0 && ` · used by ${p.used_by.join(", ")}`}
-                      </small>
-                    </span>
-                    <strong>
-                      {p.order_qty > 0 ? `Order ${p.order_qty} ${p.unit}` : "Covered by transfer"}
-                      {p.transfer_qty > 0 && (
-                        <small className="modal-muted" style={{ display: "block" }}>
-                          {p.transfer_qty} {p.unit} to move from {p.transfer_from.join(", ")}
-                        </small>
-                      )}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="ana-list">
+                  {procurementItems.slice(0, procShown).map((p) => (
+                    <li className="ana-item" key={`${p.branch_id}-${p.ingredient_id}`}>
+                      <div className="ana-item__main">
+                        <span className="ana-item__title">
+                          {p.ingredient_name}
+                          {p.urgent && <span className="ui-chip ui-chip--bad">Urgent</span>}
+                        </span>
+                        <span className="ana-item__sub">
+                          {scope == null && `${p.branch_name} · `}
+                          {p.days_of_cover != null && `Lasts about ${p.days_of_cover} days`}
+                          {p.used_by.length > 0 && ` · used by ${p.used_by.join(", ")}`}
+                        </span>
+                      </div>
+                      <div className="ana-item__side">
+                        <strong>{p.order_qty > 0 ? `Order ${p.order_qty} ${p.unit}` : "Covered by transfer"}</strong>
+                        {p.transfer_qty > 0 && (
+                          <span className="ana-item__sub">
+                            Move {p.transfer_qty} {p.unit} from {p.transfer_from.join(", ")}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <ShowMore total={procurementItems.length} shown={procShown} base={PREVIEW} onChange={setProcShown} />
+              </>
             )}
-          </div>
+          </section>
 
-          <div className="panel panel-ai" style={{ opacity: allocation.isFetching && !allocation.isLoading ? 0.6 : 1 }}>
-            <h3 className="panel-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <ArrowRightLeft size={18} /> Stock Transfers Between Branches
-            </h3>
+          {/* transfers */}
+          <section className={`panel ana-panel${allocation.isFetching && !allocation.isLoading ? " is-stale" : ""}`} aria-labelledby="ana-trans-title">
+            <div className="panel-header-row">
+              <PanelTitle icon={ArrowRightLeft} tone="purple" id="ana-trans-title">
+                Stock transfers
+                {transfers.length > 0 && <span className="panel-count">{transfers.length}</span>}
+              </PanelTitle>
+            </div>
+
             {allocation.data && (
               <p className="panel-sub">
                 Move surplus stock before ordering more. A branch always keeps {allocation.data.horizon_days} days of its own demand.
               </p>
             )}
-            {allocation.isLoading && <p className="loading-text">Checking stock…</p>}
-            {allocation.error && !allocation.data && (
-              <p className="error-text">Couldn't load transfer suggestions. {allocation.error.message}</p>
-            )}
-            {allocation.data && transfers.length === 0 && (
-              <p className="loading-text">No transfers suggested. No branch has spare stock for another branch's shortage.</p>
-            )}
-            {transfers.length > 0 && (
-              <ul className="procurement-list">
-                {transfers.map((t) => (
-                  <li key={`${t.ingredient_id}-${t.from_branch_id}-${t.to_branch_id}`}>
-                    <span>
-                      {t.ingredient_name}
-                      <small className="modal-muted" style={{ display: "block" }}>{t.reason}</small>
-                    </span>
-                    <strong>
-                      Send {t.quantity} {t.unit}
-                      <small className="modal-muted" style={{ display: "block" }}>
-                        {t.from_branch_name} → {t.to_branch_name}
-                      </small>
-                      {confirmKey === `${t.ingredient_id}-${t.from_branch_id}-${t.to_branch_id}` ? (
-                        <span style={{ display: "block", marginTop: 4 }}>
-                          <button
-                            type="button"
-                            className="btn btn-navy btn-sm"
-                            disabled={recordTransfer.isPending}
-                            onClick={() => handleRecord(t)}
-                          >
-                            {recordTransfer.isPending ? "Saving…" : "Yes, move it"}
-                          </button>{" "}
-                          <button
-                            type="button"
-                            className="btn-outline btn-sm"
-                            disabled={recordTransfer.isPending}
-                            onClick={() => setConfirmKey(null)}
-                          >
-                            Cancel
-                          </button>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn-outline btn-sm"
-                          style={{ marginTop: 4 }}
-                          onClick={() => setConfirmKey(`${t.ingredient_id}-${t.from_branch_id}-${t.to_branch_id}`)}
-                        >
-                          Record transfer
-                        </button>
-                      )}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
+
+            {allocation.isLoading && (
+              <div className="ui-skeleton" aria-busy="true">
+                {Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+              </div>
             )}
 
-            {history.data?.length > 0 && (
+            {allocation.error && !allocation.data && (
+              <div className="ui-state ui-state--error ui-state--compact" role="alert">
+                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+                <p className="ui-state__title">Couldn't load transfers</p>
+                <p className="ui-state__text">{allocation.error.message}</p>
+                <button type="button" className="ui-btn" onClick={() => allocation.refetch()}>Try again</button>
+              </div>
+            )}
+
+            {allocation.data && transfers.length === 0 && (
+              <div className="ui-state ui-state--compact">
+                <span className="ui-state__icon" aria-hidden="true"><ArrowRightLeft size={22} /></span>
+                <p className="ui-state__title">No transfers suggested</p>
+                <p className="ui-state__text">No branch has spare stock for another branch's shortage.</p>
+              </div>
+            )}
+
+            {transfers.length > 0 && (
               <>
-                <h4 className="panel-sub" style={{ marginTop: "0.75rem" }}>Recent transfers</h4>
-                <ul className="procurement-list">
-                  {history.data.slice(0, 5).map((h) => (
-                    <li key={h.transfer_id}>
-                      <span>
-                        {h.ingredient_name}
-                        <small className="modal-muted" style={{ display: "block" }}>
+                <ul className="ana-list">
+                  {transfers.slice(0, transShown).map((t) => {
+                    const key = `${t.ingredient_id}-${t.from_branch_id}-${t.to_branch_id}`;
+                    return (
+                      <li className="ana-item" key={key}>
+                        <div className="ana-item__main">
+                          <span className="ana-item__title">{t.ingredient_name}</span>
+                          <span className="ana-item__sub">{t.reason}</span>
+                        </div>
+                        <div className="ana-item__side">
+                          <strong>Send {t.quantity} {t.unit}</strong>
+                          <span className="ana-route">
+                            {t.from_branch_name} <ArrowRight size={12} aria-hidden="true" /> {t.to_branch_name}
+                          </span>
+                          {confirmKey === key ? (
+                            <span className="ana-confirm">
+                              <button type="button" className="ui-btn ui-btn--sm ui-btn--primary" disabled={recordTransfer.isPending} onClick={() => handleRecord(t)}>
+                                {recordTransfer.isPending ? "Saving…" : "Yes, move it"}
+                              </button>
+                              <button type="button" className="ui-btn ui-btn--sm" disabled={recordTransfer.isPending} onClick={() => setConfirmKey(null)}>
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button type="button" className="ui-btn ui-btn--sm" onClick={() => setConfirmKey(key)}>
+                              Record transfer
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <ShowMore total={transfers.length} shown={transShown} base={PREVIEW} onChange={setTransShown} />
+              </>
+            )}
+
+            {recent.length > 0 && (
+              <>
+                <h4 className="ana-heading ana-heading--spaced">Recent transfers</h4>
+                <ul className="ana-list">
+                  {recent.slice(0, histShown).map((h) => (
+                    <li className="ana-item" key={h.transfer_id}>
+                      <div className="ana-item__main">
+                        <span className="ana-item__title">{h.ingredient_name}</span>
+                        <span className="ana-item__sub">
                           {h.from_branch_name} → {h.to_branch_name} · {format(new Date(h.created_at), "MMM d, h:mm a")}
-                        </small>
-                      </span>
-                      <strong>{h.quantity} {h.unit}</strong>
+                        </span>
+                      </div>
+                      <div className="ana-item__side"><strong>{h.quantity} {h.unit}</strong></div>
                     </li>
                   ))}
                 </ul>
+                <ShowMore total={Math.min(recent.length, 10)} shown={Math.min(histShown, 10)} base={HISTORY_PREVIEW} onChange={setHistShown} />
               </>
             )}
-          </div>
+          </section>
 
-          <div className={`panel ${flagged.length ? "panel-danger" : ""}`}>
-            <h3 className="panel-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <AlertTriangle size={18} /> Branch Flag
-            </h3>
+          {/* branch flag */}
+          <section className={`panel ana-panel${flagged.length ? " ana-panel--alert" : ""}`} aria-labelledby="ana-flag-title">
+            <div className="panel-header-row">
+              <PanelTitle icon={AlertTriangle} tone={flagged.length ? "orange" : "navy"} id="ana-flag-title">Branch flag</PanelTitle>
+            </div>
 
-            {anomalies.isLoading && <p className="loading-text">Checking branches…</p>}
-            {anomalies.error && <p className="error-text">Couldn't check branches. {anomalies.error.message}</p>}
+            {anomalies.isLoading && <div className="skeleton ui-skeleton__row" aria-busy="true" />}
+
+            {anomalies.error && !anomalies.data && (
+              <div className="ui-state ui-state--error ui-state--compact" role="alert">
+                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+                <p className="ui-state__title">Couldn't check branches</p>
+                <p className="ui-state__text">{anomalies.error.message}</p>
+                <button type="button" className="ui-btn" onClick={() => anomalies.refetch()}>Try again</button>
+              </div>
+            )}
 
             {anomalies.data && flagged.length > 0 && (
-              <>
-                <p className="danger-text">
+              <div className="ana-flag">
+                <p className="ana-flag__title">
                   {flagged.length === 1
                     ? `${flagged[0].branch_name} is ${flagged[0].percent_below}% below its usual pace`
                     : `${flagged.length} branches are below their usual pace`}
                 </p>
-                <p className="danger-sub">
-                  Compares orders so far today with the average for this time of day over the last{" "}
-                  {anomalies.data.window_days} days. Possible under-reporting or an operational issue.
+                <p className="ana-flag__text">
+                  Compares orders so far today with the average for this time of day over the last {anomalies.data.window_days} days.
+                  Possible under-reporting or an operational issue.
                 </p>
-              </>
+              </div>
             )}
-            {anomalies.data && flagged.length === 0 && <p>All branches are on their usual pace.</p>}
+
+            {anomalies.data && flagged.length === 0 && (
+              <div className="ui-state ui-state--compact">
+                <span className="ui-state__icon" aria-hidden="true"><CircleCheck size={22} /></span>
+                <p className="ui-state__title">All on usual pace</p>
+                <p className="ui-state__text">No branch is behind its normal order pace today.</p>
+              </div>
+            )}
 
             <button
-              className={`btn ${flagged.length ? "btn-red" : "btn-outline"} btn-block`}
+              type="button"
+              className={`ui-btn ana-flag__btn${flagged.length ? " ui-btn--primary" : ""}`}
               onClick={() => setShowAnomalies(true)}
               disabled={!anomalies.data}
             >
-              View details →
+              View details
             </button>
-          </div>
+          </section>
         </div>
       </div>
 
-      <div className="panel" style={{ marginTop: "1rem" }}>
-        <h3 className="panel-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <Boxes size={18} /> Ingredient Usage &amp; Stock Status ({scopeName})
-        </h3>
+      {/* ----- ingredient usage ----- */}
+      <section className="panel ana-panel" aria-labelledby="ana-usage-title">
+        <div className="panel-header-row">
+          <PanelTitle icon={Boxes} tone="green" id="ana-usage-title">
+            Ingredient usage and stock
+            <span className="panel-chip">{scopeName}</span>
+          </PanelTitle>
+        </div>
         <p className="panel-sub">
           Daily usage comes from recent sales and each menu item's recipe. Days of cover = stock on hand ÷ daily usage.
         </p>
-        {allocation.isLoading && <p className="loading-text">Loading…</p>}
-        {allocation.data && usageRows.length === 0 && <p className="loading-text">No inventory records yet.</p>}
-        {usageRows.length > 0 && (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Ingredient</th>
-                  {scope == null && <th>Branch</th>}
-                  <th>On hand</th>
-                  <th>Used / day</th>
-                  <th>Days of cover</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {usageRows.slice(0, 20).map((u) => {
-                  const badge = STOCK_BADGE[u.status] ?? STOCK_BADGE.ok;
-                  return (
-                    <tr key={`${u.branch_id}-${u.ingredient_id}`}>
-                      <td>{u.ingredient_name}</td>
-                      {scope == null && <td>{u.branch_name}</td>}
-                      <td>{u.on_hand} {u.unit}</td>
-                      <td>{u.daily_usage} {u.unit}</td>
-                      <td>{u.days_of_cover ?? "—"}</td>
-                      <td><span className={`badge ${badge.className}`}>{badge.label}</span></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {usageRows.length > 20 && (
-          <p className="panel-sub">Showing the 20 most urgent of {usageRows.length} ingredients. See Inventory for the full list.</p>
-        )}
-      </div>
 
-      {showAnomalies && anomalies.data && (
-        <div className="modal-overlay" onClick={() => setShowAnomalies(false)}>
-          <div
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="anomaly-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-header">
-              <h3 id="anomaly-title">Branch Anomaly Detail</h3>
-              <button type="button" className="modal-close" onClick={() => setShowAnomalies(false)} aria-label="Close">
-                X
-              </button>
-            </div>
-            <div className="modal-body">
-              <p className="danger-sub" style={{ marginTop: 0 }}>
-                A branch is flagged when its orders so far today are at least {anomalies.data.anomaly_threshold}% below
-                the average for this time of day over the last {anomalies.data.window_days} days. Branches with very
-                low volume are not judged.
-              </p>
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Branch</th>
-                      <th>Expected by now</th>
-                      <th>Actual today</th>
-                      <th>% Below</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {anomalies.data.branches.map((a) => (
-                      <tr key={a.branch_id}>
-                        <td>{a.branch_name}</td>
-                        <td>{a.expected}</td>
-                        <td>{a.actual}</td>
-                        <td>{a.percent_below}%</td>
-                        <td>
-                          {a.flagged ? (
-                            <span className="badge badge-flag">⚠ Flagged</span>
-                          ) : !a.enough_history ? (
-                            <span className="badge badge-muted">Not enough data</span>
-                          ) : (
-                            <span className="badge badge-good">OK</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <button className="btn btn-outline btn-block" onClick={() => setShowAnomalies(false)}>
-                Close
-              </button>
-            </div>
+        {allocation.isLoading && (
+          <div className="ui-skeleton" aria-busy="true">
+            {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
           </div>
-        </div>
+        )}
+
+        {allocation.data && usageRows.length === 0 && (
+          <div className="ui-state">
+            <span className="ui-state__icon" aria-hidden="true"><Boxes size={22} /></span>
+            <p className="ui-state__title">No inventory records yet</p>
+            <p className="ui-state__text">Add ingredients on the Inventory page to see their usage here.</p>
+          </div>
+        )}
+
+        {usageRows.length > 0 && (
+          <>
+            <div className="ana-table-wrap">
+              <table className="ana-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Ingredient</th>
+                    <th scope="col">On hand</th>
+                    <th scope="col">Used / day</th>
+                    <th scope="col">Days of cover</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usagePageRows.map((u) => {
+                    const chip = STOCK_CHIP[u.status] ?? STOCK_CHIP.ok;
+                    return (
+                      <tr key={`${u.branch_id}-${u.ingredient_id}`} className="ana-row">
+                        <td className="ana-td--name">
+                          <span className="ana-name">{u.ingredient_name}</span>
+                          {scope == null && <span className="ana-sub">{u.branch_name}</span>}
+                        </td>
+                        <td data-label="On hand" className="ana-num">{u.on_hand} {u.unit}</td>
+                        <td data-label="Used / day" className="ana-num">{u.daily_usage} {u.unit}</td>
+                        <td data-label="Days of cover" className="ana-num">{u.days_of_cover ?? "—"}</td>
+                        <td data-label="Status"><span className={`ui-chip ui-chip--${chip.variant}`}>{chip.label}</span></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <Pagination
+              page={usagePage}
+              pageCount={usagePageCount}
+              total={usageRows.length}
+              pageSize={usageSize}
+              onPage={(p) => setUsagePageState({ key: usageKey, page: p })}
+              onPageSize={setUsageSize}
+            />
+          </>
+        )}
+      </section>
+
+      {/* ----- branch pace details ----- */}
+      {showAnomalies && anomalies.data && (
+        <Dialog
+          title="Branch pace details"
+          subtitle={`Orders so far today vs the last ${anomalies.data.window_days} days`}
+          size="md"
+          onClose={() => setShowAnomalies(false)}
+          footer={<button type="button" className="ui-btn" onClick={() => setShowAnomalies(false)}>Close</button>}
+        >
+          <div className="ui-form">
+            <p className="ui-note">
+              A branch is flagged when its orders so far today are at least {anomalies.data.anomaly_threshold}% below the
+              average for this time of day. Branches with very low volume are not judged.
+            </p>
+            <ul className="ana-flags">
+              {anomalies.data.branches.map((a) => (
+                <li className="ana-flags__item" key={a.branch_id}>
+                  <span className="ana-flags__name">
+                    {a.branch_name}
+                    {a.flagged ? (
+                      <span className="ui-chip ui-chip--warn"><AlertTriangle size={14} aria-hidden="true" /> Flagged</span>
+                    ) : !a.enough_history ? (
+                      <span className="ui-chip ui-chip--neutral">Not enough data</span>
+                    ) : (
+                      <span className="ui-chip ui-chip--ok"><CircleCheck size={14} aria-hidden="true" /> OK</span>
+                    )}
+                  </span>
+                  <span className="ana-flags__stat">
+                    <span className="ana-flags__label">Expected by now</span>
+                    <strong>{a.expected}</strong>
+                  </span>
+                  <span className="ana-flags__stat">
+                    <span className="ana-flags__label">Actual today</span>
+                    <strong>{a.actual}</strong>
+                  </span>
+                  <span className="ana-flags__stat">
+                    <span className="ana-flags__label">Below usual</span>
+                    <strong>{a.percent_below}%</strong>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Dialog>
       )}
-    </>
+    </div>
   );
 }

@@ -3,6 +3,8 @@ import { useModal } from "../../../hooks/useModal";
 import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
 import StatusBadge from "../../../components/StatusBadge";
 import { formatOrderNumber, formatPeso, ORDER_TYPE_LABELS } from "../../../utils/format";
+import { ChefHat } from "lucide-react";
+import { printKitchenTicket } from "../../../utils/kitchenTicket";
 
 export default function OrderPlacedModal({ order, onClose }) {
   useModal(onClose);
@@ -38,6 +40,9 @@ export default function OrderPlacedModal({ order, onClose }) {
         )}
 
         <div className="confirm-actions">
+          <button type="button" className="btn-outline" onClick={() => printKitchenTicket(order)}>
+            <ChefHat size={16} aria-hidden="true" /> Print kitchen ticket
+          </button>
           <PrintReceiptButton orderId={order.transaction_id} />
           <button type="button" className="btn-solid" onClick={onClose} autoFocus>New order</button>
         </div>

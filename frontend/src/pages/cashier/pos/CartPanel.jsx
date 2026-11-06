@@ -1,11 +1,12 @@
 import { useId, useMemo, useState } from "react";
 import {
-  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet,
+  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet, Package,
 } from "lucide-react";
 import MenuImage from "../../../components/MenuImage";
 import { formatPeso } from "../../../utils/format";
-import { calcOrderTotals } from "../../../utils/pricing";
 import { LIMITS } from "../../../validation/orderSchemas";
+import { CONTAINERS } from "../../../constants/containers";
+import { addFee, calcOrderTotals, containerFee } from "../../../utils/pricing";
 
 const TYPE_META = {
   "dine-in": { Icon: UtensilsCrossed, label: "Dine-in" },
@@ -111,18 +112,20 @@ function CartLine({ line, pwdOn, onQtyChange, onNoteChange, onTogglePwd }) {
 }
 
 export default function CartPanel({
-  mode, table, guests, cart, onQtyChange, onNoteChange, onTogglePwd,
+  mode, table, guests, cart, onQtyChange, onNoteChange, onTogglePwd, containers, onContainerChange,
   customerName, onCustomerName, pwd, onPwdChange, payTiming, onPayTimingChange,
-  errors, submitted, onSubmit, onCancel, isPlacing,
+  errors, submitted, onSubmit, onCancel, isPlacing, 
 }) {
   const nameId = useId();
   const pwdNameId = useId();
   const pwdIdId = useId();
   const lines = Object.values(cart);
   const itemCount = lines.reduce((s, l) => s + l.qty, 0);
+  const [addonsOpen, setAddonsOpen] = useState(false);
+  const fee = containerFee(containers);
   const totals = useMemo(
-    () => calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))),
-    [lines, pwd.enabled]
+    () => addFee(calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))), fee),
+    [lines, pwd.enabled, fee]
   );
   const { Icon: TypeIcon, label: typeLabel } = TYPE_META[mode] ?? TYPE_META["take-out"];
   const hasPwdDiscount = totals.pwdDiscount > 0;
@@ -188,6 +191,43 @@ export default function CartPanel({
         {submitted && errors.lineCount && <p className="field-error">{errors.lineCount}</p>}
 
         {lines.length > 0 && (
+          <div className="cart-addons">
+            <button
+              type="button"
+              className="cart-addons__toggle"
+              aria-expanded={addonsOpen}
+              onClick={() => setAddonsOpen((o) => !o)}
+            >
+              <Package size={18} aria-hidden="true" /> Add-ons
+              {fee > 0 && <span className="cart-addons__fee">{formatPeso(fee)}</span>}
+            </button>
+            {addonsOpen && (
+              <ul className="cart-addons__list">
+                {CONTAINERS.map((c) => {
+                  const qty = containers[c.code] ?? 0;
+                  return (
+                    <li key={c.code} className="cart-addons__row">
+                      <span>{c.label} <small>{formatPeso(c.price)} each</small></span>
+                      <div className="cart-stepper" role="group" aria-label={`Quantity of ${c.label}`}>
+                        <button type="button" className="cart-stepper__btn" disabled={qty <= 0}
+                          onClick={() => onContainerChange(c.code, qty - 1)} aria-label={`Remove one ${c.label}`}>
+                          <Minus size={18} aria-hidden="true" />
+                        </button>
+                        <span className="cart-stepper__qty" aria-live="polite">{qty}</span>
+                        <button type="button" className="cart-stepper__btn" disabled={qty >= 99}
+                          onClick={() => onContainerChange(c.code, qty + 1)} aria-label={`Add one ${c.label}`}>
+                          <Plus size={18} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {lines.length > 0 && (
           <div className={`cart-pwd${pwd.enabled ? " is-on" : ""}`}>
             <label className="cart-pwd__toggle">
               <input type="checkbox" checked={pwd.enabled} onChange={(e) => onPwdChange({ enabled: e.target.checked })} />
@@ -226,6 +266,7 @@ export default function CartPanel({
               <p className="cart-summary__row"><span>Less PWD discount (20%)</span><span>−{formatPeso(totals.pwdDiscount)}</span></p>
             </>
           )}
+          {fee > 0 && <p className="cart-summary__row"><span>Containers</span><span>{formatPeso(fee)}</span></p>}
           {totals.vatAmount > 0 && (
             <p className="cart-summary__row"><span>VAT 12% included</span><span>{formatPeso(totals.vatAmount)}</span></p>
           )}

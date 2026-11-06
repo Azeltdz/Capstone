@@ -7,11 +7,11 @@
 
 :root {
   /* Primary Theme */
-  --primary: #1e3a5f;
-  --primary-dark: #16304e;
-  --accent: #4a90d9;
+  --primary: #C9652B;
+  --primary-dark: #A94B1D;
+  --accent: #FFA660;
   /* Secondary Colors */
-  --secondary: #8C6A55;
+  --secondary: #8B6BB3;
   --secondary-light: #F7EEE8;
   /* Status Colors */
   --green: #27834A;
@@ -19,12 +19,11 @@
   --red: #C0392B;
   /* Background & Surfaces */
   --bg-page: #FAF7F4;
-  /* --border: #e2e5ea; */
-  --border: #9fbff2;
+  --border: #E8D2C2;
   /* Typography */
-  --text-primary: #1a1a1a;
-  --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
+  --text-primary: #29221E;
+  --text-secondary: #75665D;
+  --text-muted: #A99A90;
 
   --radius: 0.75rem;
   --radius-sm: 0.5rem;
