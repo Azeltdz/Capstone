@@ -1,7 +1,7 @@
 // src/pages/cashier/OrdersView.jsx
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { format } from "date-fns";
-import { Bike, ClipboardList, FilterX, Search, ShoppingBag, UtensilsCrossed, Users, X } from "lucide-react";
+import { Bike, ClipboardList, FilterX, Search, ShoppingBag, UtensilsCrossed, Users, X, Plus } from "lucide-react";
 import { useOrders, useOrder } from "../../hooks/useOrders";
 import StatusBadge from "../../components/StatusBadge";
 import { useDebounce } from "../../hooks/useDebounce";
@@ -11,6 +11,7 @@ import SettlePayment from "../../components/payment/SettlePayment";
 import { calcChange } from "../../utils/pricing";
 import { formatGcashRef } from "../../validation/gcash";
 import Pagination from "../../components/Pagination";
+import AddExpenseModal from "../../components/expenses/AddExpenseModal";
 
 const TYPE_META = {
   "dine-in": { Icon: UtensilsCrossed, label: "Dine-in" },
@@ -240,6 +241,7 @@ export default function OrdersView() {
   const [activePayment, setActivePayment] = useState("all");
   const [activeStatus, setActiveStatus] = useState("all");
   const [searchInput, setSearchInput] = useState("");
+  const [showExpense, setShowExpense] = useState(false);
   const search = useDebounce(searchInput, 300);
   const [date, setDate] = useState(() => manilaToday());
 
@@ -359,6 +361,10 @@ export default function OrdersView() {
           {PAYMENT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
         </select>
 
+        <button type="button" className="orders-btn orders-btn--primary" onClick={() => setShowExpense(true)}>
+          <Plus size={16} aria-hidden="true" /> Add expense
+        </button>
+
         {hasFilters && (
           <button type="button" className="orders-clear" onClick={clearFilters}>
             <FilterX size={16} aria-hidden="true" /> Clear filters
@@ -456,6 +462,7 @@ export default function OrdersView() {
       )}
 
       {selectedOrderId && <OrderDetailsModal orderId={selectedOrderId} onClose={closeModal} />}
+      {showExpense && <AddExpenseModal onClose={() => setShowExpense(false)} />}
     </div>
   );
 }

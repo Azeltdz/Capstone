@@ -19,6 +19,7 @@ const settingsRoutes = require('./src/routes/settingsRoutes');
 const analyticsRoutes = require('./src/routes/analyticsRoutes');
 const transactionRoutes = require('./src/routes/transactionRoutes');
 const transferRoutes = require('./src/routes/transferRoutes');
+const expenseRoutes = require('./src/routes/expenseRoutes');
 
 const config = require('./src/config/config');
 const { notFound, errorHandler } = require('./src/middleware/errorHandler');
@@ -58,13 +59,14 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/branches', branchRoutes);
+app.use('/api/orders', orderRoutes);
+app.use('/api/expenses', expenseRoutes);
 app.use('/api', tableRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/ingredients', ingredientRoutes);
 app.use('/api/menu-items', menuRoutes);
 app.use('/api/bom', bomRoutes);
 app.use('/api', inventoryRoutes);
-app.use('/api/orders', orderRoutes);
 app.use('/api', settingsRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/transfers', transferRoutes);

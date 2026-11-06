@@ -1,5 +1,6 @@
 const {
-  createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder, voidOrderDb, transferOrderDb, combineOrdersDb,
+  createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder,
+  voidOrder: voidOrderDb, transferOrder: transferOrderDb, combineOrders: combineOrdersDb,
 } = require('../models/orderModel');
 const { getBranchById } = require('../models/branchModel');
 const { DEFAULT_RECEIPT } = require('../constants/receiptDefaults');
@@ -138,19 +139,19 @@ async function voidOrder(req, res, next) {
   try {
     const order = await voidOrderDb({ id: Number(req.params.id), reason: req.body.reason, user_id: req.user.user_id, branch_id: scope(req) });
     res.json({ message: 'Order voided', order });
-  } catch (err) { next(err); }
+  } catch (err) { console.error(err); next(err); }
 }
 async function transferOrder(req, res, next) {
   try {
     const order = await transferOrderDb({ id: Number(req.params.id), to_table_id: Number(req.body.to_table_id), branch_id: scope(req) });
     res.json({ message: 'Order transferred', order });
-  } catch (err) { next(err); }
+  } catch (err) { console.error(err); next(err); }
 }
 async function combineOrders(req, res, next) {
   try {
     const order = await combineOrdersDb({ main_id: req.body.main_id, other_ids: req.body.other_ids, user_id: req.user.user_id, branch_id: scope(req) });
     res.json({ message: 'Orders combined', order });
-  } catch (err) { next(err); }
+  } catch (err) { console.error(err); next(err); }
 }
 
 module.exports = { placeOrder, listOrders, getOrder, getReceipt, settlePayment, updateOrderStatus, voidOrder, transferOrder, combineOrders, };

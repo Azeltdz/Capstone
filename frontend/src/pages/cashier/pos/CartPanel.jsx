@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import {
-  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet, Package,
+  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet, Package, ChevronDown,
 } from "lucide-react";
 import MenuImage from "../../../components/MenuImage";
 import { formatPeso } from "../../../utils/format";
@@ -191,32 +191,42 @@ export default function CartPanel({
         {submitted && errors.lineCount && <p className="field-error">{errors.lineCount}</p>}
 
         {lines.length > 0 && (
-          <div className="cart-addons">
+          <section className={`cart-addons${addonsOpen ? " is-open" : ""}`}>
             <button
               type="button"
               className="cart-addons__toggle"
               aria-expanded={addonsOpen}
+              aria-controls="cart-addons-panel"
               onClick={() => setAddonsOpen((o) => !o)}
             >
-              <Package size={18} aria-hidden="true" /> Add-ons
-              {fee > 0 && <span className="cart-addons__fee">{formatPeso(fee)}</span>}
+              <span className="cart-addons__icon" aria-hidden="true"><Package size={18} /></span>
+              <span className="cart-addons__title">
+                Containers
+                <small>{fee > 0 ? "Added to the bill" : "Add a container for the food"}</small>
+              </span>
+              {fee > 0 && <span className="cart-addons__fee">+{formatPeso(fee)}</span>}
+              <ChevronDown size={18} className="cart-addons__chev" aria-hidden="true" />
             </button>
+
             {addonsOpen && (
-              <ul className="cart-addons__list">
+              <ul className="cart-addons__list" id="cart-addons-panel">
                 {CONTAINERS.map((c) => {
                   const qty = containers[c.code] ?? 0;
                   return (
-                    <li key={c.code} className="cart-addons__row">
-                      <span>{c.label} <small>{formatPeso(c.price)} each</small></span>
-                      <div className="cart-stepper" role="group" aria-label={`Quantity of ${c.label}`}>
-                        <button type="button" className="cart-stepper__btn" disabled={qty <= 0}
+                    <li key={c.code} className={`cart-addons__row${qty > 0 ? " is-active" : ""}`}>
+                      <span className="cart-addons__name">
+                        {c.label}
+                        <small>{formatPeso(c.price)} each</small>
+                      </span>
+                      <div className="addon-step" role="group" aria-label={`Quantity of ${c.label}`}>
+                        <button type="button" className="addon-step__btn" disabled={qty <= 0}
                           onClick={() => onContainerChange(c.code, qty - 1)} aria-label={`Remove one ${c.label}`}>
-                          <Minus size={18} aria-hidden="true" />
+                          <Minus size={16} aria-hidden="true" />
                         </button>
-                        <span className="cart-stepper__qty" aria-live="polite">{qty}</span>
-                        <button type="button" className="cart-stepper__btn" disabled={qty >= 99}
+                        <output className="addon-step__qty" aria-live="polite">{qty}</output>
+                        <button type="button" className="addon-step__btn" disabled={qty >= 99}
                           onClick={() => onContainerChange(c.code, qty + 1)} aria-label={`Add one ${c.label}`}>
-                          <Plus size={18} aria-hidden="true" />
+                          <Plus size={16} aria-hidden="true" />
                         </button>
                       </div>
                     </li>
@@ -224,7 +234,7 @@ export default function CartPanel({
                 })}
               </ul>
             )}
-          </div>
+          </section>
         )}
 
         {lines.length > 0 && (
