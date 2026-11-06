@@ -12,7 +12,8 @@ const num = (v) => (v === null || v === undefined ? null : Number(v));
 async function placeOrder(req, res, next) {
   try {
     const {
-      table_id, order_type, payment_method, payment_status, items, customer_name, guest_count, pwd, amount_tendered, payment_reference, containers,
+      table_id, order_type, payment_method, payment_status, items, customer_name, guest_count, pwd, 
+      amount_tendered, payment_reference, containers, join_table,
     } = req.body;
 
     const branch_id = req.user.role === 'cashier' ? req.user.branch_id : req.body.branch_id;
@@ -25,7 +26,7 @@ async function placeOrder(req, res, next) {
     const order = await createOrderWithItems({
       branch_id, cashier_id: req.user.user_id, table_id, order_type, payment_method,
       payment_status: payment_status || 'paid',
-      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers,
+      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers, join_table,
     });
 
     res.status(201).json({ message: 'Order placed', order });

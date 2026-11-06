@@ -13,7 +13,7 @@ export function useTables(branchId) {
 export function useReleaseTable() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: releaseTable,
+    mutationFn: (arg) => (typeof arg === "object" ? releaseTable(arg.tableId, arg.transactionId) : releaseTable(arg)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tables"] }),
   });
 }

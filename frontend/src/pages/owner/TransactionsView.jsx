@@ -18,6 +18,7 @@ import TrendChart from "./transactions/TrendChart";
 import TransactionsTable from "./transactions/TransactionsTable";
 import TransactionModal from "./transactions/TransactionModal";
 import ExportConfirmModal from "./transactions/ExportConfirmModal";
+import AddExpenseModal from "../../components/expenses/AddExpenseModal";
 
 const PERIOD_OPTIONS = [
   { value: "today", label: "Today" },
@@ -88,6 +89,7 @@ export default function TransactionsView() {
   const [showExport, setShowExport] = useState(false);
   const today = manilaToday();
   const [customOpen, setCustomOpen] = useState(false);
+  const [showExpense, setShowExpense] = useState(false);
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
 
@@ -406,7 +408,7 @@ export default function TransactionsView() {
             </label>
 
             {/* No action yet. Wire an onClick here when expenses are built. */}
-            <button type="button" className="ui-btn ui-btn--primary">
+            <button type="button" className="ui-btn ui-btn--primary" onClick={() => setShowExpense(true)}>
               <Plus size={16} aria-hidden="true" /> Add expense
             </button>
 
@@ -448,6 +450,7 @@ export default function TransactionsView() {
           onConfirm={handleExport}
         />
       )}
+      {showExpense && <AddExpenseModal onClose={() => setShowExpense(false)} />}
     </div>
   );
 }

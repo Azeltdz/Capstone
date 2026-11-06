@@ -144,7 +144,7 @@ export default function CartPanel({
           <li className="cart-context__item"><TypeIcon size={16} aria-hidden="true" /> {typeLabel}</li>
           {mode === "dine-in" && table && (
             <>
-              <li className="cart-context__item cart-context__item--plain"><Armchair size={16} aria-hidden="true" /> Table {table.table_number}</li>
+              <li className="cart-context__item cart-context__item--plain"><Armchair size={16} aria-hidden="true" /> Table {table.table_number}{table.joining ? " · shared" : ""}</li>
               <li className="cart-context__item cart-context__item--plain"><Users size={16} aria-hidden="true" /> {guests} {guests === 1 ? "guest" : "guests"}</li>
             </>
           )}

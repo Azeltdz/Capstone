@@ -168,7 +168,9 @@ export default function POSView() {
       ...(Object.keys(containers).length
         ? { containers: Object.entries(containers).map(([code, quantity]) => ({ code, quantity })) }
         : {}),
-      ...(mode === "dine-in" ? { table_id: table.table_id, guest_count: guests } : {}),
+      ...(mode === "dine-in"
+        ? { table_id: table.table_id, guest_count: guests, ...(table.joining ? { join_table: true } : {}) }
+        : {}),
       ...(pwdDetails && (pwdDetails.name || pwdDetails.id_number) ? { pwd: pwdDetails } : {}),
     };
 

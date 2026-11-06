@@ -25,7 +25,7 @@ function addFee(totals, fee) {
 
 async function createOrderWithItems({
   branch_id, cashier_id, table_id, order_type, payment_method, payment_status = 'paid',
-  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers,
+  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers, join_table,
 }) {
   const isPaid = payment_status === 'paid';
   const client = await pool.connect();
@@ -154,26 +154,28 @@ async function createOrderWithItems({
       const leftById = new Map(left.map((r) => [r.inventory_id, Number(r.quantity_on_hand)]));
       deductions.forEach((d) => { d.after = leftById.get(d.inventory_id); });
     }
-    // 4. Dine-in: take the table with one atomic update that only succeeds if it's still free
+    // 4. Dine-in: take the table, or join it as another party if seats are free
     let table_number = null;
     if (order_type === 'dine-in') {
       if (!table_id) throw httpError(400, 'table_id is required for dine-in orders');
-      const { rows: taken } = await client.query(
-        `UPDATE tables SET status = 'occupied'
-          WHERE table_id = $1 AND branch_id = $2 AND is_active = true AND status = 'available'
-          RETURNING table_number`,
+      const { rows: [tb] } = await client.query(
+        `SELECT table_number, guest_capacity, status FROM tables
+          WHERE table_id = $1 AND branch_id = $2 AND is_active = true FOR UPDATE`,
         [table_id, branch_id]
       );
-      if (taken.length === 0) {
-        const { rows: exists } = await client.query(
-          'SELECT 1 FROM tables WHERE table_id = $1 AND branch_id = $2 AND is_active = true',
-          [table_id, branch_id]
-        );
-        throw exists.length
-          ? httpError(409, 'Table is already occupied')
-          : httpError(404, 'Table not found for this branch');
+      if (!tb) throw httpError(404, 'Table not found for this branch');
+      if (tb.status === 'occupied') {
+        if (!join_table) throw httpError(409, 'Table is already occupied');
+        const { rows: [used] } = await client.query(
+          `SELECT COALESCE(SUM(guest_count), 0)::int AS taken FROM transactions
+            WHERE table_id = $1 AND status IN ('paid', 'unpaid') AND cleared_at IS NULL`, [table_id]);
+        const left = (tb.guest_capacity ?? 4) - used.taken;
+        if (left <= 0) throw httpError(400, 'This table is full');
+        if ((guest_count || 1) > left) throw httpError(400, `Only ${left} seat${left === 1 ? '' : 's'} left at this table`);
+      } else {
+        await client.query(`UPDATE tables SET status = 'occupied' WHERE table_id = $1`, [table_id]);
       }
-      table_number = taken[0].table_number;
+      table_number = tb.table_number;
     }
     // 5. Save the sale and its lines.
     //    transactions.status is the payment status: 'paid' or 'unpaid'. order_status starts as 'pending'.
@@ -207,6 +209,12 @@ async function createOrderWithItems({
         lines.map((l) => l.unit_price), lines.map((l) => l.subtotal),
         lines.map((l) => l.note), lines.map((l) => l.pwd_applied),
       ]
+    );
+
+    await client.query(
+      `INSERT INTO transaction_inventory_deductions (transaction_id) VALUES ($1)
+          ON CONFLICT (transaction_id) DO NOTHING`,
+      [tx.transaction_id]
     );
 
     if (containerRows.length) {
@@ -396,7 +404,7 @@ async function voidOrder({ id, reason, user_id, branch_id = null }) {
   await withTx(async (client) => {
     const { rows: [o] } = await client.query(
       `SELECT transaction_id, branch_id, table_id, status, order_status
-         FROM transactions WHERE transaction_id = $1 FOR UPDATE`, [id]);
+          FROM transactions WHERE transaction_id = $1 FOR UPDATE`, [id]);
     if (!o || (branch_id && o.branch_id !== branch_id)) throw httpError(404, 'Order not found');
     if (o.status === 'voided') throw httpError(400, 'This order is already voided');
     if (o.status === 'paid') throw httpError(400, "A paid order can't be voided here");
@@ -426,7 +434,7 @@ async function voidOrder({ id, reason, user_id, branch_id = null }) {
     await client.query(
       `UPDATE transactions SET status = 'voided', voided_at = NOW(), voided_by = $2, void_reason = $3, table_id = NULL
         WHERE transaction_id = $1`, [id, user_id, reason]);
-    if (o.table_id) await client.query(`UPDATE tables SET status = 'available' WHERE table_id = $1`, [o.table_id]);
+    if (o.table_id) await freeTableIfEmpty(client, o.table_id);
   });
   return getOrderById(id);
 }
@@ -447,8 +455,8 @@ async function transferOrder({ id, to_table_id, branch_id = null }) {
         WHERE table_id = $1 AND branch_id = $2 AND is_active = true AND status = 'available'
         RETURNING table_id`, [to_table_id, o.branch_id]);
     if (!taken.length) throw httpError(400, 'That table is not available');
-    await client.query(`UPDATE tables SET status = 'available' WHERE table_id = $1`, [o.table_id]);
     await client.query(`UPDATE transactions SET table_id = $2 WHERE transaction_id = $1`, [id, to_table_id]);
+    await freeTableIfEmpty(client, o.table_id);
   });
   return getOrderById(id);
 }
@@ -529,14 +537,15 @@ async function combineOrders({ main_id, other_ids, user_id, branch_id = null }) 
       `UPDATE inventory_movements SET reference_id = $1
         WHERE reference_type = 'transaction' AND reference_id = ANY($2::int[])`, [main.transaction_id, others]);
 
-    await client.query(
-      `UPDATE tables SET status = 'available'
-        WHERE table_id IN (SELECT table_id FROM transactions WHERE transaction_id = ANY($1::int[]))`, [others]);
+    const freedTables = [...new Set(orders.filter((o) => o.transaction_id !== main.transaction_id).map((o) => o.table_id))];
+
     await client.query(
       `UPDATE transactions SET status = 'voided', voided_at = NOW(), voided_by = $2,
               void_reason = $3, merged_into = $4, table_id = NULL
         WHERE transaction_id = ANY($1::int[])`,
       [others, user_id, `Combined into order #${main.transaction_id}`, main.transaction_id]);
+
+    for (const tid of freedTables) await freeTableIfEmpty(client, tid);
   });
   return getOrderById(main_id);
 }
@@ -550,7 +559,18 @@ async function setProofPath({ id, path }) {
   return rows[0]?.old_path ?? null;
 }
 
+// Frees the table only when no party is still seated there.
+async function freeTableIfEmpty(client, tableId) {
+  await client.query(
+    `UPDATE tables SET status = 'available'
+      WHERE table_id = $1
+        AND NOT EXISTS (SELECT 1 FROM transactions
+                        WHERE table_id = $1 AND status IN ('paid', 'unpaid') AND cleared_at IS NULL)`,
+    [tableId]
+  );
+}
+
 module.exports = {
   createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder,
-  voidOrder, transferOrder, combineOrders, setProofPath,
+  voidOrder, transferOrder, combineOrders, setProofPath, freeTableIfEmpty,
 };

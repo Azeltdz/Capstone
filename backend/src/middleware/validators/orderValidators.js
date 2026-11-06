@@ -77,6 +77,7 @@ const placeOrderRules = [
     if (req.body.order_type !== 'dine-in' && value) throw new Error('table_id is only for dine-in orders');
     return true;
   }),
+  body('join_table').optional().isBoolean({ strict: true }).withMessage('join_table must be true or false'),
   body('containers').optional({ nullable: true }).isArray({ max: 3 }).withMessage('containers must be a list'),
   body('containers.*.code').isIn(['RA750', 'RA500', 'RA1600']).withMessage('Unknown container size'),
   body('containers.*.quantity').isInt({ min: 1, max: 99 }).withMessage('Container quantity must be 1 to 99'),

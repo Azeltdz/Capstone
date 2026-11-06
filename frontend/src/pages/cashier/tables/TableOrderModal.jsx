@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { AlertTriangle, Check, Eraser, Users, X } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, Ban, Check, Combine, Eraser, Users, X } from "lucide-react";
 import { useOrder } from "../../../hooks/useOrders";
 import { useReleaseTable } from "../../../hooks/useTables";
 import { useUpdateOrderStatus } from "../../../hooks/useOrderActions";
@@ -9,22 +9,35 @@ import StatusBadge from "../../../components/StatusBadge";
 import ConfirmDialog from "../../../components/ConfirmDialog";
 import SettlePayment from "../../../components/payment/SettlePayment";
 import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
+import { VoidDialog, TransferDialog, CombineDialog } from "../../../components/tables/TableActionDialogs";
 import { formatOrderNumber, formatPeso, paymentLabel } from "../../../utils/format";
 import { calcChange } from "../../../utils/pricing";
 import { formatGcashRef } from "../../../validation/gcash";
-import { Ban, ArrowRightLeft, Combine } from "lucide-react";
-import { VoidDialog, TransferDialog, CombineDialog } from "../../../components/tables/TableActionDialogs";
+
+const letter = (i) => String.fromCharCode(65 + i);
 
 export default function TableOrderModal({ table, onClose }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearError, setClearError] = useState("");
   const [dialog, setDialog] = useState(null);
+  const [selected, setSelected] = useState(null);
   useModal(() => {
     if (!confirmClear && !dialog) onClose();
   });
 
+  const parties = table.parties?.length
+    ? table.parties
+    : table.seated_transaction_id
+      ? [{ transaction_id: table.seated_transaction_id, customer_name: table.seated_customer, guest_count: table.seated_guests, payment_status: table.seated_payment_status }]
+      : [];
+  const shared = parties.length > 1;
+  const activeId = parties.some((p) => p.transaction_id === selected)
+    ? selected
+    : (parties.find((p) => p.payment_status === "unpaid") ?? parties[0])?.transaction_id;
+  const activeIndex = Math.max(0, parties.findIndex((p) => p.transaction_id === activeId));
+  const active = parties[activeIndex];
 
-  const { data: order, isLoading, error } = useOrder(table.seated_transaction_id);
+  const { data: order, isLoading, error } = useOrder(activeId);
   const complete = useUpdateOrderStatus();
   const release = useReleaseTable();
 
@@ -43,10 +56,11 @@ export default function TableOrderModal({ table, onClose }) {
   async function clearTable() {
     setClearError("");
     try {
-      await release.mutateAsync(table.table_id);
-      toast.success(`Table ${table.table_number} is now available`);
+      await release.mutateAsync({ tableId: table.table_id, transactionId: order.transaction_id });
+      toast.success(shared ? `Party ${letter(activeIndex)} cleared` : `Table ${table.table_number} is now available`);
       setConfirmClear(false);
-      onClose();
+      setSelected(null);
+      if (!shared) onClose();
     } catch (err) {
       setClearError(err.message);
     }
@@ -66,10 +80,10 @@ export default function TableOrderModal({ table, onClose }) {
             <div>
               <h3 className="modal-title" id="table-modal-title">Table {table.table_number}</h3>
               <p className="modal-subtitle">
-                <span>{formatOrderNumber(table.seated_transaction_id)}</span>
-                {table.seated_customer && <span>{table.seated_customer}</span>}
-                {table.seated_guests ? (
-                  <span><Users size={14} aria-hidden="true" /> {table.seated_guests} guests</span>
+                {active && <span>{formatOrderNumber(active.transaction_id)}</span>}
+                {active?.customer_name && <span>{active.customer_name}</span>}
+                {active?.guest_count ? (
+                  <span><Users size={14} aria-hidden="true" /> {active.guest_count} guests</span>
                 ) : null}
               </p>
             </div>
@@ -78,7 +92,33 @@ export default function TableOrderModal({ table, onClose }) {
             </button>
           </div>
 
+          {shared && (
+            <div className="party-tabs" role="tablist" aria-label="Parties at this table">
+              {parties.map((p, i) => (
+                <button
+                  key={p.transaction_id}
+                  type="button"
+                  role="tab"
+                  aria-selected={p.transaction_id === activeId}
+                  className="party-tab"
+                  onClick={() => setSelected(p.transaction_id)}
+                >
+                  <strong>Party {letter(i)}</strong>
+                  <small>
+                    {p.guest_count ? `${p.guest_count} guests · ` : ""}
+                    {p.payment_status === "unpaid" ? "Unpaid" : "Paid"}
+                  </small>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="table-modal__body">
+            {table.seats_left > 0 && (
+              <p className="notice notice--info">
+                {table.seats_left} of {table.guest_capacity} seats free. To seat another group, start a Dine-in order and tap this table.
+              </p>
+            )}
             {isLoading && <p className="loading-text">Loading order…</p>}
             {error && <p className="error-text">Couldn't load this order. {error.message}</p>}
 
@@ -154,11 +194,11 @@ export default function TableOrderModal({ table, onClose }) {
                   </dl>
                 )}
 
-                {unpaid && <SettlePayment order={order} />}
+                {unpaid && <SettlePayment key={order.transaction_id} order={order} />}
                 {unpaid && (
                   <p className="notice notice--warn">
                     <AlertTriangle size={18} aria-hidden="true" />
-                    Settle the payment first. A table with an unpaid bill can't be cleared.
+                    Settle the payment first. A party with an unpaid bill can't be cleared.
                   </p>
                 )}
               </>
@@ -175,12 +215,6 @@ export default function TableOrderModal({ table, onClose }) {
                   title={unpaid ? undefined : "Only unpaid bills can be combined"}><Combine size={16} aria-hidden="true" /> Combine</button>
                 <button type="button" className="btn-outline" onClick={() => setDialog("transfer")}><ArrowRightLeft size={16} aria-hidden="true" /> Transfer</button>
               </div>
-              {order.order_status === "pending" && (
-                <button type="button" className="btn-outline" onClick={markCompleted} disabled={complete.isPending}>
-                  <Check size={16} aria-hidden="true" />
-                  {complete.isPending ? "Saving…" : "Mark completed"}
-                </button>
-              )}
               <button
                 type="button"
                 className="btn-solid"
@@ -189,7 +223,7 @@ export default function TableOrderModal({ table, onClose }) {
                 title={unpaid ? "Settle the payment first" : undefined}
               >
                 <Eraser size={16} aria-hidden="true" />
-                Clear table
+                {shared ? "Clear party" : "Clear table"}
               </button>
             </div>
           )}
@@ -198,18 +232,20 @@ export default function TableOrderModal({ table, onClose }) {
 
       {confirmClear && (
         <ConfirmDialog
-          title={`Clear Table ${table.table_number}?`}
-          message="Only clear it once the guests have left. It becomes available for the next party right away."
-          confirmLabel="Clear table"
+          title={shared ? `Clear Party ${letter(activeIndex)}?` : `Clear Table ${table.table_number}?`}
+          message={shared
+            ? "Only clear it once this party has left. The other parties stay seated."
+            : "Only clear it once the guests have left. It becomes available for the next party right away."}
+          confirmLabel={shared ? "Clear party" : "Clear table"}
           busy={release.isPending}
           error={clearError}
           onConfirm={clearTable}
           onCancel={() => setConfirmClear(false)}
         />
       )}
-      {dialog === "void" && <VoidDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
-      {dialog === "transfer" && <TransferDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
-      {dialog === "combine" && <CombineDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
+      {dialog === "void" && <VoidDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setSelected(null); if (!shared) onClose(); }} />}
+      {dialog === "transfer" && <TransferDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setSelected(null); if (!shared) onClose(); }} />}
+      {dialog === "combine" && <CombineDialog order={order} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setSelected(null); if (!shared) onClose(); }} />}
     </>
   );
 }

@@ -15,8 +15,8 @@ export default function TableStep({ onSelectTable, onSelectNoTable }) {
         <li className="pos-steps__item"><span className="pos-steps__num">2</span>Menu</li>
       </ol>
 
-      <h2 className="step-label">Start a new order</h2>
-      <p className="step-sub">Tap a free table for Dine-in, or choose Take-out or Delivery if there's no table.</p>
+      <h2 className="step-label">Start a New Order</h2>
+      <p className="step-sub">Tap a free table for Dine-in, or a seated table with free seats to share it. Choose Take-out or Delivery if there's no table.</p>
 
       <div className="start-quick" role="group" aria-label="Orders without a table">
         <button type="button" className="start-quick-btn" onClick={() => onSelectNoTable("take-out")}>
@@ -49,8 +49,11 @@ export default function TableStep({ onSelectTable, onSelectNoTable }) {
           <TableTile
             key={t.table_id}
             table={t}
-            disabled={t.status === "occupied"}
-            onClick={() => onSelectTable({ table_id: t.table_id, table_number: t.table_number, guest_capacity: t.guest_capacity })}
+            disabled={t.status === "occupied" && !(t.seats_left > 0)}
+            onClick={() => onSelectTable({
+              table_id: t.table_id, table_number: t.table_number, guest_capacity: t.guest_capacity,
+              joining: t.status === "occupied", seats_left: t.seats_left,
+            })}
           />
         ))}
       </div>

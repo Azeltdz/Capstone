@@ -21,7 +21,12 @@ async function releaseTable(req, res, next) {
     if (req.user.role === 'cashier' && table.branch_id !== req.user.branch_id) {
       return res.status(403).json({ message: 'Forbidden' });
     }
-    res.json({ message: 'Table released', table: await releaseTableById(table.table_id) });
+    const raw = req.body?.transaction_id;
+    const transactionId = raw === undefined || raw === null ? null : Number(raw);
+    if (transactionId !== null && !Number.isInteger(transactionId)) {
+      return res.status(400).json({ message: 'Invalid party' });
+    }
+    res.json({ message: 'Table released', table: await releaseTableById(table.table_id, transactionId) });
   } catch (err) { next(err); }
 }
 

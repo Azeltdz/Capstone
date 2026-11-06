@@ -5,7 +5,6 @@ import { useAuth } from "../../context/AuthContext";
 import { useTables } from "../../hooks/useTables";
 import { useModal } from "../../hooks/useModal";
 import { useCombineOrders, useTransferOrder, useVoidOrder } from "../../hooks/useTableActions";
-import { getTableTone } from "./TableTile";
 import { formatOrderNumber } from "../../utils/format";
 
 function Shell({ title, subtitle, onClose, children, actions, error }) {
@@ -98,8 +97,11 @@ export function CombineDialog({ order, table, onClose, onDone }) {
   const [picked, setPicked] = useState([]);
   const [error, setError] = useState("");
   const mut = useCombineOrders();
-  const candidates = tables.filter((t) =>
-    t.table_id !== table.table_id && t.seated_transaction_id && getTableTone(t) === "unpaid");
+  const candidates = tables.flatMap((t) =>
+    (t.parties ?? [])
+      .map((p, i) => ({ ...p, table_number: t.table_number, letter: String.fromCharCode(65 + i), shared: t.parties.length > 1 }))
+      .filter((p) => p.payment_status === "unpaid" && p.transaction_id !== order.transaction_id)
+  );
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   async function submit() {
     setError("");
@@ -121,11 +123,12 @@ export function CombineDialog({ order, table, onClose, onDone }) {
         <>
           <p className="notice notice--info">The other tables' items move onto Table {table.table_number}'s bill, and those tables become empty.</p>
           <ul className="table-modal__items">
-            {candidates.map((t) => (
-              <li key={t.table_id} className="table-modal__item">
+            {candidates.map((p) => (
+              <li key={p.transaction_id} className="table-modal__item">
                 <label>
-                  <input type="checkbox" checked={picked.includes(t.seated_transaction_id)} onChange={() => toggle(t.seated_transaction_id)} />{" "}
-                  Table {t.table_number}{t.seated_customer ? ` · ${t.seated_customer}` : ""}{t.seated_guests ? ` · ${t.seated_guests} guests` : ""}
+                  <input type="checkbox" checked={picked.includes(p.transaction_id)} onChange={() => toggle(p.transaction_id)} />{" "}
+                  Table {p.table_number}{p.shared ? ` · Party ${p.letter}` : ""}
+                  {p.customer_name ? ` · ${p.customer_name}` : ""}{p.guest_count ? ` · ${p.guest_count} guests` : ""}
                 </label>
               </li>
             ))}
