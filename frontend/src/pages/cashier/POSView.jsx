@@ -13,6 +13,7 @@ import { validateOrderForm } from "../../validation/orderSchemas";
 import { addFee, calcOrderTotals, containerFee } from "../../utils/pricing";
 import { formatPeso } from "../../utils/format";
 import { printKitchenTicket } from "../../utils/kitchenTicket";
+import { uploadPaymentProof } from "../../api/orders";
 
 const NO_PWD = { enabled: false, name: "", id: "" };
 
@@ -151,7 +152,7 @@ export default function POSView() {
     }
   }
 
-  function placeOrder(payment) {
+  function placeOrder(payment, proofFile = null) {
     const v = form.values;
     const pwdDetails = pwd.enabled ? { name: v.pwdName, id_number: v.pwdId } : null;
     const payload = {
@@ -174,6 +175,10 @@ export default function POSView() {
     submitOrder(payload, {
       onSuccess: (data) => {
         setShowPayment(false);
+        if (proofFile) {
+          uploadPaymentProof(data.order.transaction_id, proofFile).catch(() =>
+            toast.error("Order saved, but the receipt photo didn't upload. Add it from the Orders screen."));
+        }
         setPlacedOrder(data.order);
         try { printKitchenTicket(data.order); } catch { toast.error("Couldn't open the kitchen ticket. Use the Print kitchen ticket button."); }
       },

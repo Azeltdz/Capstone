@@ -1,23 +1,39 @@
 // src/pages/owner/BranchesView.jsx
 import { useState } from "react";
 import {
+  AlertTriangle, Armchair, Banknote, Flag, MapPin, Pencil, Phone, Plus, Power, RotateCcw, Store, Trash2, Users,
+} from "lucide-react";
+import StatCard from "../../components/StatCard";
+import Dialog from "../../components/Dialog";
+import {
   useBranchesSummary,
   useCreateBranch,
   useUpdateBranch,
   useDeleteBranch,
 } from "../../hooks/useBranches";
+import { formatPeso } from "../../utils/format";
 import ManageTablesModal from "./branches/ManageTablesModal";
 
 const EMPTY_FORM = { branch_name: "", location: "", contact_number: "" };
 
 function statusFor(branch) {
-  if (!branch.is_active) return { label: "Deactivated", badgeClass: "badge-muted" };
-  if (branch.flagged) return { label: "Flagged", badgeClass: "badge-warn" };
-  return { label: "Active", badgeClass: "badge-good" };
+  if (!branch.is_active) return { label: "Deactivated", variant: "neutral", card: "br-card--off" };
+  if (branch.flagged) return { label: "Flagged", variant: "warn", card: "br-card--flag" };
+  return { label: "Active", variant: "ok", card: "" };
+}
+
+function FormError({ message }) {
+  if (!message) return null;
+  return (
+    <p className="dash-alert" role="alert">
+      <AlertTriangle size={16} aria-hidden="true" />
+      <span>{message}</span>
+    </p>
+  );
 }
 
 export default function BranchesView() {
-  const { data: branches = [], isLoading, error } = useBranchesSummary();
+  const { data: branches = [], isLoading, error, refetch } = useBranchesSummary();
   const createBranch = useCreateBranch();
   const updateBranch = useUpdateBranch();
   const deleteBranch = useDeleteBranch();
@@ -120,199 +136,257 @@ export default function BranchesView() {
     }
   }
 
-  if (error) return <p className="error-text">Couldn't load branches. {error.message}</p>;
-  if (isLoading) return <p className="loading-text">Loading branches…</p>;
-
-  const activeCount = branches.filter((b) => b.is_active).length;
+  const active = branches.filter((b) => b.is_active);
+  const totalStaff = active.reduce((n, b) => n + (b.staff_count || 0), 0);
+  const totalSales = active.reduce((n, b) => n + Number(b.sales_today || 0), 0);
+  const flaggedCount = active.filter((b) => b.flagged).length;
+  const ready = !isLoading && !(error && branches.length === 0);
 
   return (
-    <>
-      <div className="view-header-row">
-        <h2 className="view-title">Branch Management — {activeCount} Active Branches</h2>
-        <button className="btn btn-primary" onClick={openAddModal}>
-          + Add Branch
+    <div className="br-page">
+      {/* ----- summary ----- */}
+      {ready && (
+        <section className="kpi-grid" aria-label="Branch summary">
+          <StatCard icon={Store} tone="navy" label="Active branches" value={active.length} change={`${branches.length - active.length} deactivated`} changeType="muted" />
+          <StatCard icon={Users} tone="blue" label="Staff" value={totalStaff} change="Across active branches" changeType="muted" />
+          <StatCard icon={Banknote} tone="green" label="Today's sales" value={formatPeso(totalSales)} change="Active branches combined" changeType="muted" />
+          <StatCard
+            icon={Flag}
+            tone="orange"
+            label="Flagged"
+            value={flaggedCount}
+            change={flaggedCount ? "Below usual pace today" : "All on usual pace"}
+            changeType={flaggedCount ? "warn" : "up"}
+            trend={flaggedCount ? "alert" : "ok"}
+          />
+        </section>
+      )}
+
+      {/* ----- header ----- */}
+      <div className="br-head">
+        <h3 className="br-head__title">
+          Branches
+          {ready && <span className="panel-chip">{branches.length}</span>}
+        </h3>
+        <button type="button" className="ui-btn ui-btn--primary" onClick={openAddModal}>
+          <Plus size={16} aria-hidden="true" /> Add branch
         </button>
       </div>
 
-      <div className="branch-grid">
-        {branches.map((b) => {
-          const { label, badgeClass } = statusFor(b);
-          const cardClass = !b.is_active
-            ? "branch-card-deactivated"
-            : b.flagged
-            ? "branch-card-flag"
-            : "branch-card-main";
-
-          return (
-            <div className={`branch-card ${cardClass}`} key={b.branch_id}>
-              <div className="branch-card-header">
-                <h3>{b.branch_name}</h3>
-                <span className={`badge ${badgeClass}`}>{label}</span>
-              </div>
-              <p className="branch-location">{b.location}</p>
-              <div className="branch-row">
-                <span>Staff count</span>
-                <strong>{b.staff_count}</strong>
-              </div>
-              <div className="branch-row">
-                <span>Tables</span>
-                <strong>{b.table_count || "None yet"}</strong>
-              </div>
-              <div className="branch-row">
-                <span>Status</span>
-                <span className={`badge ${badgeClass}`}>{label}</span>
-              </div>
-              <div className="branch-row">
-                <span>Today's sales</span>
-                <strong className={b.flagged && b.is_active ? "orange-text" : "green-text"}>
-                  ₱{Number(b.sales_today).toLocaleString()}
-                </strong>
-              </div>
-              <div className="branch-row">
-                <span>Contact</span>
-                <strong>{b.contact_number || "—"}</strong>
-              </div>
-
-              <div className="branch-card-actions">
-                {b.is_active ? (
-                  <>
-                    <button className="btn btn-outline btn-block" onClick={() => setTablesBranch(b)}>
-                      Manage Tables
-                    </button>
-                    <button className="btn btn-outline btn-block" onClick={() => openEditModal(b)}>
-                      Edit Branch
-                    </button>
-                    <button className="btn btn-danger-outline btn-block" onClick={() => openDeleteConfirm(b)}>
-                      Deactivate
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="btn btn-outline btn-block"
-                      onClick={() => handleReactivate(b)}
-                      disabled={reactivatingId === b.branch_id}
-                    >
-                      {reactivatingId === b.branch_id ? "Reactivating…" : "Reactivate"}
-                    </button>
-                    <button className="btn btn-danger-outline btn-block" onClick={() => openDeleteConfirm(b)}>
-                      Delete Permanently
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {modalOpen && (
-        <div className="modal-overlay" onClick={closeModal}>
-          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{editingId == null ? "Add New Branch" : `Edit ${form.branch_name || "Branch"}`}</h3>
-              <button type="button" className="modal-close" onClick={closeModal} aria-label="Close">×</button>
-            </div>
-
-            <form onSubmit={handleSubmit}>
-              <div className="modal-body">
-                {formError && <p className="error-text">{formError}</p>}
-
-                <div className="form-field">
-                  <label htmlFor="branch-name">Branch Name</label>
-                  <input
-                    id="branch-name"
-                    type="text"
-                    value={form.branch_name}
-                    onChange={(e) => handleFormChange("branch_name", e.target.value)}
-                    placeholder="e.g. Alangilan"
-                    autoFocus
-                    required
-                  />
-                </div>
-
-                <div className="form-field">
-                  <label htmlFor="branch-location">Location</label>
-                  <input
-                    id="branch-location"
-                    type="text"
-                    value={form.location}
-                    onChange={(e) => handleFormChange("location", e.target.value)}
-                    placeholder="e.g. Bauan, Batangas"
-                  />
-                </div>
-
-                {editingId != null && (
-                  <div className="form-field">
-                    <label>Staff Count</label>
-                    <div className="form-readonly-value">
-                      {editingStaffCount} {editingStaffCount === 1 ? "staff" : "staff"} assigned
-                    </div>
-                    <p className="form-field-hint">
-                      Set automatically from Staff Management — assign or remove staff there to change this.
-                    </p>
+      {/* ----- cards ----- */}
+      {isLoading ? (
+        <div className="br-grid" aria-busy="true" aria-label="Loading branches">
+          {Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton br-skeleton" />)}
+        </div>
+      ) : error && branches.length === 0 ? (
+        <div className="ui-state ui-state--error" role="alert">
+          <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+          <p className="ui-state__title">Couldn't load branches</p>
+          <p className="ui-state__text">{error.message}</p>
+          <button type="button" className="ui-btn" onClick={() => refetch?.()}>Try again</button>
+        </div>
+      ) : branches.length === 0 ? (
+        <div className="ui-state">
+          <span className="ui-state__icon" aria-hidden="true"><Store size={22} /></span>
+          <p className="ui-state__title">No branches yet</p>
+          <p className="ui-state__text">Add your first branch to start taking orders.</p>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={openAddModal}>
+            <Plus size={16} aria-hidden="true" /> Add branch
+          </button>
+        </div>
+      ) : (
+        <div className="br-grid">
+          {branches.map((b) => {
+            const { label, variant, card } = statusFor(b);
+            const flaggedActive = b.flagged && b.is_active;
+            return (
+              <article className={`br-card ${card}`} key={b.branch_id}>
+                <header className="br-card__head">
+                  <div className="br-card__title">
+                    <h4 className="br-card__name">{b.branch_name}</h4>
+                    {b.location && (
+                      <p className="br-card__line"><MapPin size={14} aria-hidden="true" /> {b.location}</p>
+                    )}
                   </div>
-                )}
+                  <span className={`ui-chip ui-chip--${variant}`}>{label}</span>
+                </header>
 
-                <div className="form-field">
-                  <label htmlFor="branch-contact">Contact Number</label>
-                  <input
-                    id="branch-contact"
-                    type="text"
-                    value={form.contact_number}
-                    onChange={(e) => handleFormChange("contact_number", e.target.value)}
-                    placeholder="09XX-XXX-XXXX"
-                  />
+                <dl className="br-stats">
+                  <div className="br-stat">
+                    <dt><Users size={14} aria-hidden="true" /> Staff</dt>
+                    <dd>{b.staff_count}</dd>
+                  </div>
+                  <div className="br-stat">
+                    <dt><Armchair size={14} aria-hidden="true" /> Tables</dt>
+                    <dd>{b.table_count || "None"}</dd>
+                  </div>
+                  <div className={`br-stat${flaggedActive ? " br-stat--warn" : ""}`}>
+                    <dt><Banknote size={14} aria-hidden="true" /> Today</dt>
+                    <dd>{formatPeso(b.sales_today)}</dd>
+                  </div>
+                </dl>
+
+                <p className="br-card__line">
+                  <Phone size={14} aria-hidden="true" /> {b.contact_number || "No contact number"}
+                </p>
+
+                <div className="br-card__actions">
+                  {b.is_active ? (
+                    <>
+                      <button type="button" className="ui-btn" onClick={() => setTablesBranch(b)}>
+                        <Armchair size={16} aria-hidden="true" /> Manage tables
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-icon-btn"
+                        onClick={() => openEditModal(b)}
+                        aria-label={`Edit ${b.branch_name}`}
+                        title="Edit"
+                      >
+                        <Pencil size={18} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-icon-btn ui-icon-btn--danger"
+                        onClick={() => openDeleteConfirm(b)}
+                        aria-label={`Deactivate ${b.branch_name}`}
+                        title="Deactivate"
+                      >
+                        <Power size={18} aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--primary"
+                        onClick={() => handleReactivate(b)}
+                        disabled={reactivatingId === b.branch_id}
+                      >
+                        <RotateCcw size={16} aria-hidden="true" />
+                        {reactivatingId === b.branch_id ? "Reactivating…" : "Reactivate"}
+                      </button>
+                      <button
+                        type="button"
+                        className="ui-icon-btn ui-icon-btn--danger"
+                        onClick={() => openDeleteConfirm(b)}
+                        aria-label={`Delete ${b.branch_name} permanently`}
+                        title="Delete permanently"
+                      >
+                        <Trash2 size={18} aria-hidden="true" />
+                      </button>
+                    </>
+                  )}
                 </div>
-
-                <button type="submit" className="btn btn-primary modal-submit" disabled={saving}>
-                  {saving ? "Saving…" : editingId == null ? "Create Branch" : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
+      {/* ----- add / edit dialog ----- */}
+      {modalOpen && (
+        <Dialog
+          title={editingId == null ? "Add branch" : "Edit branch"}
+          subtitle={editingId == null ? "A new branch starts with no tables." : form.branch_name || undefined}
+          size="sm"
+          busy={saving}
+          onClose={closeModal}
+          onSubmit={handleSubmit}
+          footer={
+            <>
+              <button type="button" className="ui-btn" onClick={closeModal} disabled={saving}>Cancel</button>
+              <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
+                {saving ? "Saving…" : editingId == null ? "Create branch" : "Save changes"}
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form">
+            <label className="ui-field">
+              <span className="ui-field__label">Branch name</span>
+              <input
+                className="ui-input"
+                type="text"
+                value={form.branch_name}
+                onChange={(e) => handleFormChange("branch_name", e.target.value)}
+                placeholder="e.g. Alangilan"
+                autoFocus
+              />
+            </label>
+
+            <label className="ui-field">
+              <span className="ui-field__label">Location <span className="ui-field__hint">Optional</span></span>
+              <input
+                className="ui-input"
+                type="text"
+                value={form.location}
+                onChange={(e) => handleFormChange("location", e.target.value)}
+                placeholder="e.g. Bauan, Batangas"
+              />
+            </label>
+
+            <label className="ui-field">
+              <span className="ui-field__label">Contact number <span className="ui-field__hint">Optional</span></span>
+              <input
+                className="ui-input"
+                type="tel"
+                inputMode="tel"
+                value={form.contact_number}
+                onChange={(e) => handleFormChange("contact_number", e.target.value)}
+                placeholder="09XX-XXX-XXXX"
+              />
+            </label>
+
+            {editingId != null && (
+              <p className="ui-note">
+                {editingStaffCount} staff assigned. This is set from Staff accounts: assign or remove staff there to change it.
+              </p>
+            )}
+
+            <FormError message={formError} />
+          </div>
+        </Dialog>
+      )}
+
+      {/* ----- deactivate / delete dialog ----- */}
       {deleteTarget && (
-        <div className="modal-overlay" onClick={closeDeleteConfirm}>
-          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{!deleteTarget.is_active ? "Delete branch permanently?" : "Deactivate branch?"}</h3>
-              <button type="button" className="modal-close" onClick={closeDeleteConfirm} aria-label="Close">×</button>
-            </div>
-
-            <div className="modal-body">
-              {deleteError && <p className="error-text">{deleteError}</p>}
-
-              {deleteTarget.is_active ? (
-                <p>
-                  <strong>{deleteTarget.branch_name}</strong> will be marked <strong>Deactivated</strong> and hidden from normal operations. 
-                  Its cashiers are signed out and can't sign in or take orders until it is reactivated. 
-                  It won't be permanently removed — you can reactivate it later, or delete it
-                  for good once it's deactivated.
-                </p>
-              ) : (
-                <p>
-                  <strong>{deleteTarget.branch_name}</strong> is already deactivated. This will permanently delete it
-                  and its record — but only if it has no staff, tables, inventory, or transaction history.
-                  <strong> This can't be undone.</strong>
-                </p>
-              )}
-
-              <div className="modal-confirm-actions">
-                <button type="button" className="btn btn-outline btn-block" onClick={closeDeleteConfirm} disabled={deleteBusy}>
-                  Cancel
-                </button>
-                <button type="button" className="btn btn-danger btn-block" onClick={confirmDeleteAction} disabled={deleteBusy}>
-                  {deleteBusy ? "Working…" : !deleteTarget.is_active ? "Delete Permanently" : "Deactivate Branch"}
-                </button>
-              </div>
-            </div>
+        <Dialog
+          title={!deleteTarget.is_active ? "Delete branch permanently?" : "Deactivate branch?"}
+          size="sm"
+          role="alertdialog"
+          busy={deleteBusy}
+          onClose={closeDeleteConfirm}
+          footer={
+            <>
+              <button type="button" className="ui-btn" onClick={closeDeleteConfirm} disabled={deleteBusy}>Cancel</button>
+              <button type="button" className="ui-btn ui-btn--danger" onClick={confirmDeleteAction} disabled={deleteBusy} autoFocus>
+                {!deleteTarget.is_active ? <Trash2 size={16} aria-hidden="true" /> : <Power size={16} aria-hidden="true" />}
+                {deleteBusy ? "Working…" : !deleteTarget.is_active ? "Delete permanently" : "Deactivate branch"}
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form">
+            {deleteTarget.is_active ? (
+              <p className="ui-message">
+                <strong>{deleteTarget.branch_name}</strong> will be marked <strong>Deactivated</strong> and hidden from
+                normal operations. Its cashiers are signed out and can't sign in or take orders until it is reactivated.
+                Nothing is permanently removed: you can reactivate it later, or delete it for good once it's deactivated.
+              </p>
+            ) : (
+              <p className="ui-message">
+                <strong>{deleteTarget.branch_name}</strong> is already deactivated. This will permanently delete it and
+                its record, but only if it has no staff, tables, inventory or transaction history.{" "}
+                <strong>This can't be undone.</strong>
+              </p>
+            )}
+            <FormError message={deleteError} />
           </div>
-        </div>
+        </Dialog>
       )}
+
       {tablesBranch && <ManageTablesModal branch={tablesBranch} onClose={() => setTablesBranch(null)} />}
-    </>
+    </div>
   );
 }

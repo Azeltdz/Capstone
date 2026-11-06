@@ -1,6 +1,14 @@
 // src/pages/owner/StaffView.jsx
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { format } from "date-fns";
+import {
+  AlertTriangle, Clock, Filter, FilterX, Pencil, Power, RefreshCw, Search, SearchX, ShieldCheck, Store,
+  UserCheck, UserPlus, Users, X,
+} from "lucide-react";
 import StatCard from "../../components/StatCard";
+import Dialog from "../../components/Dialog";
+import Pagination from "../../components/Pagination";
 import { useAuth } from "../../context/AuthContext";
 import { useBranches } from "../../hooks/useBranches";
 import {
@@ -10,12 +18,73 @@ import {
   useDeactivateStaff,
   useActivateStaff,
 } from "../../hooks/useStaff";
+import { initialsOf } from "../../utils/format";
 
 const EMPTY_ADD_FORM = { full_name: "", user_name: "", password: "", role: "cashier", branch_id: "" };
+const ROLES = [
+  { value: "cashier", label: "Cashier" },
+  { value: "owner", label: "Owner" },
+];
+const ROLE_FILTERS = [
+  { value: "all", label: "All roles" },
+  { value: "cashier", label: "Cashiers" },
+  { value: "owner", label: "Owners" },
+];
+const STATUS_FILTERS = [
+  { value: "all", label: "All accounts" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Deactivated" },
+];
+
+function RoleField({ value, onChange }) {
+  return (
+    <div className="ui-field">
+      <span className="ui-field__label">Role</span>
+      <div className="ui-segment" role="radiogroup" aria-label="Role">
+        {ROLES.map((r) => (
+          <button
+            key={r.value}
+            type="button"
+            role="radio"
+            aria-checked={value === r.value}
+            className="ui-segment__option"
+            onClick={() => onChange(r.value)}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BranchField({ value, onChange, branches }) {
+  return (
+    <label className="ui-field">
+      <span className="ui-field__label">Branch</span>
+      <select className="ui-input" value={value} onChange={(e) => onChange(e.target.value)}>
+        {branches.length === 0 && <option value="">No active branches</option>}
+        {branches.map((b) => (
+          <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function FormError({ message }) {
+  if (!message) return null;
+  return (
+    <p className="dash-alert" role="alert">
+      <AlertTriangle size={16} aria-hidden="true" />
+      <span>{message}</span>
+    </p>
+  );
+}
 
 export default function StaffView() {
   const { user: currentUser } = useAuth();
-  const { data: staff = [], isLoading, error } = useStaffList();
+  const { data: staff = [], isLoading, error, refetch, isFetching, dataUpdatedAt } = useStaffList();
   const { data: branches = [] } = useBranches();
 
   const createStaff = useCreateStaff();
@@ -24,6 +93,11 @@ export default function StaffView() {
   const activateStaff = useActivateStaff();
 
   const activeBranches = useMemo(() => branches.filter((b) => b.is_active), [branches]);
+
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [pageSize, setPageSize] = useState(10);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [addForm, setAddForm] = useState(EMPTY_ADD_FORM);
@@ -115,209 +189,336 @@ export default function StaffView() {
       if (row.is_active) await deactivateStaff.mutateAsync(row.user_id);
       else await activateStaff.mutateAsync(row.user_id);
     } catch (err) {
-      setEditError(err.message);
+      toast.error(err.message);
     } finally {
       setBusyId(null);
     }
   }
 
-  if (error) return <p className="error-text">Couldn't load staff. {error.message}</p>;
-  if (isLoading) return <p className="loading-text">Loading staff…</p>;
+  // ---------- filtering + paging ----------
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return staff.filter(
+      (s) =>
+        (roleFilter === "all" || s.role === roleFilter) &&
+        (statusFilter === "all" || (statusFilter === "active") === s.is_active) &&
+        (!q || s.full_name.toLowerCase().includes(q) || s.user_name.toLowerCase().includes(q))
+    );
+  }, [staff, search, roleFilter, statusFilter]);
+
+  const filterKey = JSON.stringify({ search, roleFilter, statusFilter, pageSize });
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const page = Math.min(pageState.key === filterKey ? pageState.page : 1, pageCount);
+  const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
+
+  const hasFilters = search !== "" || roleFilter !== "all" || statusFilter !== "all";
+  function clearFilters() {
+    setSearch("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+  }
 
   const total = staff.length;
   const activeAccounts = staff.filter((s) => s.is_active).length;
-  const roles = [...new Set(staff.map((s) => (s.role === "owner" ? "Owner" : "Cashier")))].join(", ");
+  const cashiers = staff.filter((s) => s.role === "cashier").length;
+  const owners = staff.filter((s) => s.role === "owner").length;
   const branchCount = new Set(staff.filter((s) => s.branch_id).map((s) => s.branch_id)).size;
+  const updatedLabel = dataUpdatedAt ? format(new Date(dataUpdatedAt), "h:mm a") : "";
+  const ready = !isLoading && !(error && staff.length === 0);
 
   return (
-    <>
-      <div className="view-header">
-        <h2 className="view-title">Staff Management</h2>
-        <button className="btn btn-navy" onClick={openAddModal}>
-          + Add Staff Account
-        </button>
+    <div className="staff-page">
+      {/* ----- toolbar ----- */}
+      <div className="dash-bar">
+        <span className="dash-updated">
+          {updatedLabel && (
+            <>
+              <Clock size={14} aria-hidden="true" /> Updated {updatedLabel}
+            </>
+          )}
+        </span>
+
+        <div className="dash-bar__filters">
+          <label className="dash-select">
+            <span className="sr-only">Role</span>
+            <Users className="dash-select__icon" size={16} aria-hidden="true" />
+            <select className="dash-select__control" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+              {ROLE_FILTERS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+
+          <label className="dash-select">
+            <span className="sr-only">Account status</span>
+            <Filter className="dash-select__icon" size={16} aria-hidden="true" />
+            <select className="dash-select__control" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              {STATUS_FILTERS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </label>
+
+          {hasFilters && (
+            <button type="button" className="ui-btn ui-btn--ghost" onClick={clearFilters}>
+              <FilterX size={16} aria-hidden="true" /> Clear filters
+            </button>
+          )}
+
+          <button type="button" className="dash-refresh" onClick={() => refetch?.()} disabled={isFetching} aria-label="Refresh staff">
+            <RefreshCw size={16} className={isFetching ? "is-spinning" : ""} aria-hidden="true" />
+            <span>{isFetching ? "Refreshing…" : "Refresh"}</span>
+          </button>
+        </div>
       </div>
 
-      <div className="stat-grid stat-grid-3">
-        <StatCard label="Total Staff" value={total} change={`Across ${branchCount} branches`} changeType="muted" />
-        <StatCard label="Active Accounts" value={activeAccounts} change={`${total - activeAccounts} deactivated`} changeType="up" />
-        <StatCard label="Roles" value={roles} valueClassName="stat-value-sm" />
-      </div>
+      {/* ----- summary ----- */}
+      {ready && (
+        <section className="kpi-grid" aria-label="Staff summary">
+          <StatCard icon={Users} tone="navy" label="Total staff" value={total} change={`Across ${branchCount} ${branchCount === 1 ? "branch" : "branches"}`} changeType="muted" />
+          <StatCard icon={UserCheck} tone="green" label="Active accounts" value={activeAccounts} change={`${total - activeAccounts} deactivated`} changeType="muted" />
+          <StatCard icon={Store} tone="blue" label="Cashiers" value={cashiers} change="Take orders at a branch" changeType="muted" />
+          <StatCard icon={ShieldCheck} tone="purple" label="Owners" value={owners} change="Full access" changeType="muted" />
+        </section>
+      )}
 
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Username</th>
-              <th>Branch</th>
-              <th>Role</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {staff.map((row) => {
-              const isSelf = row.user_id === currentUser.user_id;
-              return (
-                <tr key={row.user_id} className={row.role === "owner" ? "row-highlight" : ""}>
-                  <td className="cell-strong">{row.full_name}</td>
-                  <td className="mono">{row.user_name}</td>
-                  <td>{row.branch_id ? branchName(row.branch_id) : "—"}</td>
-                  <td>
-                    <span className={`badge ${row.role === "owner" ? "badge-admin" : "badge-cashier"}`}>
-                      {row.role === "owner" ? "Owner" : "Cashier"}
-                    </span>
-                  </td>
-                  <td>
-                    <span className={`badge ${row.is_active ? "badge-good" : "badge-flag"}`}>
-                      {row.is_active ? "Active" : "Deactivated"}
-                    </span>
-                  </td>
-                  <td>
-                    {isSelf ? (
-                      <span className="muted-cell">— (you)</span>
-                    ) : (
-                      <>
-                        <button className="action-link" onClick={() => openEdit(row)}>
-                          Edit
-                        </button>{" "}
-                        <button
-                          className="action-link action-danger"
-                          disabled={busyId === row.user_id}
-                          onClick={() => handleToggleStatus(row)}
-                        >
-                          {busyId === row.user_id ? "…" : row.is_active ? "Deactivate" : "Activate"}
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <span className="footer-note">
-        Showing {staff.length} staff accounts · Deactivated accounts preserve transaction history
-      </span>
+      {/* ----- table panel ----- */}
+      <section className="panel staff-panel" aria-labelledby="staff-title">
+        <div className="panel-header-row">
+          <h3 className="panel-title panel-title-icon" id="staff-title">
+            <span className="panel-icon" aria-hidden="true"><Users size={16} /></span>
+            Staff accounts
+            {ready && (
+              <span className="panel-chip">
+                {filtered.length.toLocaleString()} {filtered.length === 1 ? "account" : "accounts"}
+              </span>
+            )}
+          </h3>
 
+          <div className="staff-head__actions">
+            <div className="pos-search" role="search">
+              <Search className="pos-search__icon" size={18} aria-hidden="true" />
+              <input
+                className="pos-search__input"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search name or username"
+                aria-label="Search staff"
+                autoComplete="off"
+                enterKeyHint="search"
+              />
+              {search && (
+                <button type="button" className="pos-search__clear" onClick={() => setSearch("")} aria-label="Clear search">
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={openAddModal}>
+              <UserPlus size={16} aria-hidden="true" /> Add staff
+            </button>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="ui-skeleton" aria-busy="true" aria-label="Loading staff">
+            {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+          </div>
+        ) : error && staff.length === 0 ? (
+          <div className="ui-state ui-state--error" role="alert">
+            <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+            <p className="ui-state__title">Couldn't load staff</p>
+            <p className="ui-state__text">{error.message}</p>
+            <button type="button" className="ui-btn" onClick={() => refetch?.()}>Try again</button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="ui-state">
+            <span className="ui-state__icon" aria-hidden="true">
+              {staff.length === 0 ? <Users size={22} /> : <SearchX size={22} />}
+            </span>
+            <p className="ui-state__title">{staff.length === 0 ? "No staff accounts yet" : "No staff found"}</p>
+            <p className="ui-state__text">
+              {staff.length === 0 ? "Create the first account so someone can sign in." : "Nothing matches these filters."}
+            </p>
+            {staff.length === 0 ? (
+              <button type="button" className="ui-btn ui-btn--primary" onClick={openAddModal}>
+                <UserPlus size={16} aria-hidden="true" /> Add staff
+              </button>
+            ) : (
+              <button type="button" className="ui-btn" onClick={clearFilters}>
+                <FilterX size={16} aria-hidden="true" /> Clear filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="staff-table-wrap">
+              <table className="staff-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Branch</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((row) => {
+                    const isSelf = row.user_id === currentUser.user_id;
+                    const isOwner = row.role === "owner";
+                    return (
+                      <tr key={row.user_id} className={`staff-row${row.is_active ? "" : " staff-row--off"}`}>
+                        <td className="staff-td--name">
+                          <div className="staff-person">
+                            <span className={`staff-avatar${isOwner ? " staff-avatar--owner" : ""}`} aria-hidden="true">
+                              {initialsOf(row.full_name)}
+                            </span>
+                            <span className="staff-person__text">
+                              <span className="staff-name">
+                                {row.full_name}
+                                {isSelf && <span className="ui-chip ui-chip--neutral">You</span>}
+                              </span>
+                              <span className="staff-sub">@{row.user_name}</span>
+                            </span>
+                          </div>
+                        </td>
+                        <td data-label="Branch" className={row.branch_id ? "" : "staff-muted"}>
+                          {row.branch_id ? branchName(row.branch_id) : "All branches"}
+                        </td>
+                        <td data-label="Role">
+                          <span className={`ui-chip ${isOwner ? "ui-chip--purple" : "ui-chip--info"}`}>
+                            {isOwner ? "Owner" : "Cashier"}
+                          </span>
+                        </td>
+                        <td data-label="Status">
+                          <span className={`ui-chip ${row.is_active ? "ui-chip--ok" : "ui-chip--neutral"}`}>
+                            {row.is_active ? "Active" : "Deactivated"}
+                          </span>
+                        </td>
+                        <td className="staff-td--actions">
+                          {isSelf ? (
+                            <span className="staff-muted">This is your account</span>
+                          ) : (
+                            <div className="staff-actions">
+                              <button type="button" className="ui-btn" onClick={() => openEdit(row)}>
+                                <Pencil size={16} aria-hidden="true" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                className={`ui-btn ${row.is_active ? "ui-btn--soft-danger" : ""}`}
+                                disabled={busyId === row.user_id}
+                                onClick={() => handleToggleStatus(row)}
+                              >
+                                <Power size={16} aria-hidden="true" />
+                                {busyId === row.user_id ? "Working…" : row.is_active ? "Deactivate" : "Activate"}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              total={filtered.length}
+              pageSize={pageSize}
+              onPage={(p) => setPageState({ key: filterKey, page: p })}
+              onPageSize={setPageSize}
+            />
+          </>
+        )}
+
+        <p className="panel-foot">Deactivated accounts keep their transaction history.</p>
+      </section>
+
+      {/* ----- add dialog ----- */}
       {showAddModal && (
-        <div className="modal-overlay" onClick={() => setShowAddModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">Add Staff Account</h3>
-              <button type="button" className="modal-close" aria-label="Close" onClick={() => setShowAddModal(false)}>
-                X
+        <Dialog
+          title="Add staff account"
+          subtitle="Create a sign-in for a cashier or owner."
+          size="sm"
+          busy={createStaff.isPending}
+          onClose={() => setShowAddModal(false)}
+          onSubmit={handleAddSubmit}
+          footer={
+            <>
+              <button type="button" className="ui-btn" onClick={() => setShowAddModal(false)} disabled={createStaff.isPending}>
+                Cancel
               </button>
+              <button
+                type="submit"
+                className="ui-btn ui-btn--primary"
+                disabled={createStaff.isPending || (addForm.role === "cashier" && activeBranches.length === 0)}
+              >
+                {createStaff.isPending ? "Creating…" : "Create account"}
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form">
+            <label className="ui-field">
+              <span className="ui-field__label">Full name</span>
+              <input className="ui-input" value={addForm.full_name} autoFocus autoComplete="off"
+                onChange={(e) => setAddForm({ ...addForm, full_name: e.target.value })} />
+            </label>
+            <div className="ui-row">
+              <label className="ui-field">
+                <span className="ui-field__label">Username</span>
+                <input className="ui-input" value={addForm.user_name} autoComplete="off" autoCapitalize="off" spellCheck={false}
+                  onChange={(e) => setAddForm({ ...addForm, user_name: e.target.value })} />
+              </label>
+              <label className="ui-field">
+                <span className="ui-field__label">Password <span className="ui-field__hint">6+ characters</span></span>
+                <input className="ui-input" type="password" value={addForm.password} autoComplete="new-password"
+                  onChange={(e) => setAddForm({ ...addForm, password: e.target.value })} />
+              </label>
             </div>
-            <form onSubmit={handleAddSubmit} className="modal-body">
-              <label className="form-row">
-                Full Name
-                <input value={addForm.full_name} onChange={(e) => setAddForm({ ...addForm, full_name: e.target.value })} required />
-              </label>
-              <label className="form-row">
-                Username
-                <input value={addForm.user_name} onChange={(e) => setAddForm({ ...addForm, user_name: e.target.value })} required />
-              </label>
-              <label className="form-row">
-                Password
-                <input
-                  type="password"
-                  value={addForm.password}
-                  onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
-                  minLength={6}
-                  required
-                />
-              </label>
-              <label className="form-row">
-                Role
-                <select value={addForm.role} onChange={(e) => setAddForm({ ...addForm, role: e.target.value })}>
-                  <option value="cashier">Cashier</option>
-                  <option value="owner">Owner</option>
-                </select>
-              </label>
-              {addForm.role === "cashier" && (
-                <label className="form-row">
-                  Branch
-                  <select value={addForm.branch_id} onChange={(e) => setAddForm({ ...addForm, branch_id: e.target.value })} required>
-                    {activeBranches.length === 0 && <option value="">No active branches</option>}
-                    {activeBranches.map((b) => (
-                      <option key={b.branch_id} value={String(b.branch_id)}>
-                        {b.branch_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {addError && <p className="form-error">{addError}</p>}
-
-              <div className="form-actions">
-                <button type="button" className="btn" onClick={() => setShowAddModal(false)} disabled={createStaff.isPending}>
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-navy"
-                  disabled={createStaff.isPending || (addForm.role === "cashier" && activeBranches.length === 0)}
-                >
-                  {createStaff.isPending ? "Creating…" : "Create Account"}
-                </button>
-              </div>
-            </form>
+            <RoleField value={addForm.role} onChange={(role) => setAddForm({ ...addForm, role })} />
+            {addForm.role === "cashier" && (
+              <BranchField value={addForm.branch_id} branches={activeBranches} onChange={(branch_id) => setAddForm({ ...addForm, branch_id })} />
+            )}
+            <FormError message={addError} />
           </div>
-        </div>
+        </Dialog>
       )}
 
+      {/* ----- edit dialog ----- */}
       {editingRow && (
-        <div className="modal-overlay" onClick={() => setEditingRow(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3 className="modal-title">Edit {editingRow.full_name}</h3>
-              <button type="button" className="modal-close" aria-label="Close" onClick={() => setEditingRow(null)}>
-                X
+        <Dialog
+          title="Edit staff account"
+          subtitle={`@${editingRow.user_name}`}
+          size="sm"
+          busy={updateStaff.isPending}
+          onClose={() => setEditingRow(null)}
+          onSubmit={handleEditSubmit}
+          footer={
+            <>
+              <button type="button" className="ui-btn" onClick={() => setEditingRow(null)} disabled={updateStaff.isPending}>
+                Cancel
               </button>
-            </div>
-            <form onSubmit={handleEditSubmit} className="modal-body">
-              <label className="form-row">
-                Full Name
-                <input value={editForm.full_name} onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })} required />
-              </label>
-              <label className="form-row">
-                Role
-                <select value={editForm.role} onChange={(e) => handleEditRoleChange(e.target.value)}>
-                  <option value="cashier">Cashier</option>
-                  <option value="owner">Owner</option>
-                </select>
-              </label>
-              {editForm.role === "cashier" && (
-                <label className="form-row">
-                  Branch
-                  <select value={editForm.branch_id} onChange={(e) => setEditForm({ ...editForm, branch_id: e.target.value })} required>
-                    {activeBranches.map((b) => (
-                      <option key={b.branch_id} value={String(b.branch_id)}>
-                        {b.branch_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {editError && <p className="form-error">{editError}</p>}
-
-              <div className="form-actions">
-                <button type="button" className="btn" onClick={() => setEditingRow(null)} disabled={updateStaff.isPending}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-navy" disabled={updateStaff.isPending}>
-                  {updateStaff.isPending ? "Saving…" : "Save Changes"}
-                </button>
-              </div>
-            </form>
+              <button type="submit" className="ui-btn ui-btn--primary" disabled={updateStaff.isPending}>
+                {updateStaff.isPending ? "Saving…" : "Save changes"}
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form">
+            <label className="ui-field">
+              <span className="ui-field__label">Full name</span>
+              <input className="ui-input" value={editForm.full_name} autoFocus autoComplete="off"
+                onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })} />
+            </label>
+            <RoleField value={editForm.role} onChange={handleEditRoleChange} />
+            {editForm.role === "cashier" && (
+              <BranchField value={editForm.branch_id} branches={activeBranches} onChange={(branch_id) => setEditForm({ ...editForm, branch_id })} />
+            )}
+            <FormError message={editError} />
           </div>
-        </div>
+        </Dialog>
       )}
-    </>
+    </div>
   );
 }

@@ -1232,6 +1232,50 @@
 .pay-short { background: #fdecec; color: #a12020; }
 .pay-short strong { font-size: 1.125rem; }
 
+/* GCash proof of payment button */
+.pay-proof { display: grid; gap: 0.375rem; }
+.pay-proof .pay-label { margin-bottom: 0; }
+.pay-proof__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border: 1.5px dashed var(--ui-line-strong, rgba(0, 0, 0, 0.3));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.pay-proof__btn:hover:not(:disabled) {
+  border-color: var(--primary, currentColor);
+  background: color-mix(in srgb, var(--primary, currentColor) 8%, transparent);
+}
+.pay-proof__btn:focus-visible { outline: 3px solid var(--accent, currentColor); outline-offset: 2px; }
+.pay-proof__btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.pay-proof__btn svg { flex: none; }
+
+.pay-panel__submit {
+  width: 100%;
+  min-height: 3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pay-proof__preview { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border: 1px solid var(--ui-line-strong, rgba(0,0,0,.15)); border-radius: 0.75rem; }
+.pay-proof__preview img { width: 3.5rem; height: 3.5rem; border-radius: 0.5rem; object-fit: cover; flex: none; }
+.pay-proof__meta { display: grid; min-width: 0; flex: 1; }
+.pay-proof__meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; }
+.pay-proof__link { justify-self: start; padding: 0; background: none; border: 0; color: var(--primary, currentColor); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.pay-proof__remove { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; background: none; border: 0; border-radius: 50%; cursor: pointer; color: inherit; }
+.pay-proof__remove:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+
 /* order placed */
 .placed-modal { align-items: stretch; text-align: center; }
 .placed-modal .modal-title { align-self: center; }

@@ -55,3 +55,10 @@ export function combineOrders(body) {
     body: JSON.stringify(body),
   });
 }
+
+export function uploadPaymentProof(orderId, file) {
+  const form = new FormData();
+  form.append("proof", file);
+  return apiFetch(`/api/orders/${orderId}/proof`, { method: "POST", body: form });
+}
+export const getPaymentProofUrl = (orderId) => apiFetch(`/api/orders/${orderId}/proof`);

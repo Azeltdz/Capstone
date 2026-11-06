@@ -11,7 +11,9 @@
 .inv,
 .menu-page,
 .cost-page,
-.ana {
+.ana,
+.staff-page,
+.br-page {
   --fs-xs: clamp(0.625rem, 0.6rem + 0.1vw, 0.6875rem);
   --fs-sm: clamp(0.75rem, 0.72rem + 0.12vw, 0.8125rem);
   --fs-base: clamp(0.8125rem, 0.78rem + 0.15vw, 0.875rem);
@@ -575,9 +577,8 @@
 .txn-chart { height: clamp(13rem, 24vw, 17rem); }
 /* ----- table panel + toolbar ----- */
 .txn-panel { gap: 0.75rem; }
-.txn-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.txn-toolbar .pos-search { flex: 1 1 15rem; max-width: 28rem; }
-.txn-toolbar__export { margin-left: auto; }
+.txn-head__actions { display: flex; flex: 1 1 24rem; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; min-width: 0; }
+.txn-head__actions .pos-search { flex: 1 1 12rem; min-width: 0; max-width: 20rem; }
 /* ----- table ----- */
 .txn-table-wrap { overflow-x: auto; border: 1px solid var(--ui-line); border-radius: 0.75rem; transition: opacity 0.15s ease; }
 .txn-table-wrap.is-stale { opacity: 0.6; }

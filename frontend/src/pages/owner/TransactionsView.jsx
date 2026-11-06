@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { addDays, format, parseISO } from "date-fns";
 import {
   AlertTriangle, ArrowUpDown, Banknote, CalendarDays, Clock, CreditCard, Download, FilterX, Percent,
-  Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Info
+  Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Info, Plus
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import { useBranches } from "../../hooks/useBranches";
@@ -380,43 +380,48 @@ export default function TransactionsView() {
           <h3 className="panel-title panel-title-icon" id="txn-table-title">
             <span className="panel-icon" aria-hidden="true"><ReceiptText size={16} /></span>
             Transactions
-          </h3>
-          {list.data && (
-            <span className="panel-chip">{total.toLocaleString()} {total === 1 ? "result" : "results"}</span>
-          )}
-        </div>
-
-        <div className="txn-toolbar">
-          <div className="pos-search" role="search">
-            <Search className="pos-search__icon" size={18} aria-hidden="true" />
-            <input
-              className="pos-search__input"
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search order #, cashier or customer"
-              aria-label="Search transactions"
-              autoComplete="off"
-              enterKeyHint="search"
-            />
-            {searchInput && (
-              <button type="button" className="pos-search__clear" onClick={() => setSearchInput("")} aria-label="Clear search">
-                <X size={16} aria-hidden="true" />
-              </button>
+            {list.data && (
+              <span className="panel-chip">{total.toLocaleString()} {total === 1 ? "result" : "results"}</span>
             )}
+          </h3>
+
+          <div className="txn-head__actions">
+            <div className="pos-search" role="search">
+              <Search className="pos-search__icon" size={18} aria-hidden="true" />
+              <input
+                className="pos-search__input"
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search order #, cashier or customer"
+                aria-label="Search transactions"
+                autoComplete="off"
+                enterKeyHint="search"
+              />
+              {searchInput && (
+                <button type="button" className="pos-search__clear" onClick={() => setSearchInput("")} aria-label="Clear search">
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <label className="dash-select txn-sort">
+              <span className="sr-only">Sort by</span>
+              <ArrowUpDown className="dash-select__icon" size={16} aria-hidden="true" />
+              <select className="dash-select__control" value={`${sort}:${dir}`} onChange={(e) => handleSortChange(e.target.value)}>
+                {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </label>
+
+            {/* No action yet. Wire an onClick here when expenses are built. */}
+            <button type="button" className="ui-btn ui-btn--primary">
+              <Plus size={16} aria-hidden="true" /> Add expense
+            </button>
+
+            <button type="button" className="ui-btn" onClick={() => setShowExport(true)} disabled={!total}>
+              <Download size={16} aria-hidden="true" /> Export CSV
+            </button>
           </div>
-
-          <label className="dash-select txn-sort">
-            <span className="sr-only">Sort by</span>
-            <ArrowUpDown className="dash-select__icon" size={16} aria-hidden="true" />
-            <select className="dash-select__control" value={`${sort}:${dir}`} onChange={(e) => handleSortChange(e.target.value)}>
-              {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </label>
-
-          <button type="button" className="ui-btn txn-toolbar__export" onClick={() => setShowExport(true)} disabled={!total}>
-            <Download size={16} aria-hidden="true" /> Export CSV
-          </button>
         </div>
 
         <TransactionsTable

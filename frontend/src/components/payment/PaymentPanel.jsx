@@ -1,9 +1,10 @@
-import { useId } from "react";
-import { Banknote, Smartphone } from "lucide-react";
-import { formatPeso } from "../../utils/format";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Banknote, Camera, Smartphone, X } from "lucide-react";
+import { formatPeso, formatPesoWhole } from "../../utils/format";
 import { cashSuggestions } from "../../utils/pricing";
 import { sanitizeMoneyTyping, validateCash } from "../../validation/orderSchemas";
 import { cleanGcashRef, formatGcashRef, gcashRefError } from "../../validation/gcash";
+import { proofError } from "../../validation/proof";
 
 const METHODS = [
   { value: "cash", label: "Cash", Icon: Banknote },
@@ -11,9 +12,23 @@ const METHODS = [
 ];
 
 export default function PaymentPanel({
-  total, method, onMethodChange, cashInput, onCashChange, refInput = "", onRefChange = () => {}, disabled = false, autoFocus = false,
+  total, method, onMethodChange, cashInput, onCashChange, refInput = "", 
+  onRefChange = () => {}, disabled = false, autoFocus = false, proofFile = null, onProofChange = () => {},
 }) {
   const uid = useId();
+  const fileRef = useRef(null);
+  const [proofMsg, setProofMsg] = useState("");
+  const preview = useMemo(() => (proofFile ? URL.createObjectURL(proofFile) : null), [proofFile]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  function pickProof(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const err = proofError(file);
+    setProofMsg(err);
+    if (!err) onProofChange(file);
+  }
   const cashId = `${uid}-cash`;
   const resultId = `${uid}-result`;
   const refId = `${uid}-ref`;
@@ -64,7 +79,7 @@ export default function PaymentPanel({
             <button type="button" className="pay-chip" onClick={() => onCashChange(String(total))} disabled={disabled}>Exact</button>
             {quick.map((v) => (
               <button key={v} type="button" className="pay-chip" onClick={() => onCashChange(String(v))} disabled={disabled}>
-                {formatPeso(v)}
+                {formatPesoWhole(v)}
               </button>
             ))}
           </div>
@@ -105,6 +120,30 @@ export default function PaymentPanel({
               <Smartphone size={18} aria-hidden="true" />
               The customer pays exactly {formatPeso(total)} by GCash. Confirm once the transfer shows on your phone.
             </p>
+          </div>
+
+          <div className="pay-proof">
+            <span className="pay-label">Proof of payment <span className="pay-optional">Optional</span></span>
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
+              hidden onChange={pickProof} disabled={disabled} />
+            {proofFile ? (
+              <div className="pay-proof__preview">
+                <img src={preview} alt="GCash receipt preview" />
+                <div className="pay-proof__meta">
+                  <strong>{proofFile.name}</strong>
+                  <button type="button" className="pay-proof__link" onClick={() => fileRef.current?.click()} disabled={disabled}>Change photo</button>
+                </div>
+                <button type="button" className="pay-proof__remove" aria-label="Remove photo" onClick={() => { onProofChange(null); setProofMsg(""); }} disabled={disabled}>
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="pay-proof__btn" onClick={() => fileRef.current?.click()} disabled={disabled}>
+                <Camera size={18} aria-hidden="true" />
+                <span>Attach GCash receipt photo</span>
+              </button>
+            )}
+            {proofMsg && <p className="notice notice--error" role="alert">{proofMsg}</p>}
           </div>
         </>
       )}

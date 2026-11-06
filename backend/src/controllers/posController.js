@@ -1,9 +1,10 @@
 const {
   createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder,
-  voidOrder: voidOrderDb, transferOrder: transferOrderDb, combineOrders: combineOrdersDb,
+  voidOrder: voidOrderDb, transferOrder: transferOrderDb, combineOrders: combineOrdersDb, setProofPath,
 } = require('../models/orderModel');
 const { getBranchById } = require('../models/branchModel');
 const { DEFAULT_RECEIPT } = require('../constants/receiptDefaults');
+const { saveProof, removeProof, signedProofUrl } = require('../services/proofStorage');
 
 const num = (v) => (v === null || v === undefined ? null : Number(v));
 
@@ -154,4 +155,35 @@ async function combineOrders(req, res, next) {
   } catch (err) { console.error(err); next(err); }
 }
 
-module.exports = { placeOrder, listOrders, getOrder, getReceipt, settlePayment, updateOrderStatus, voidOrder, transferOrder, combineOrders, };
+async function uploadProof(req, res, next) {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'Choose a photo first' });
+    const order = await getOrderById(Number(req.params.id));
+    if (!order || (req.user.role === 'cashier' && order.branch_id !== req.user.branch_id)) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+    if (order.payment_status !== 'paid' || order.payment_method !== 'gcash') {
+      return res.status(400).json({ message: 'A receipt photo can only be added to a paid GCash order' });
+    }
+    const path = await saveProof({ branch_id: order.branch_id, order_id: order.transaction_id, buffer: req.file.buffer });
+    const old = await setProofPath({ id: order.transaction_id, path });
+    await removeProof(old);
+    res.json({ message: 'Receipt photo saved' });
+  } catch (err) { next(err); }
+}
+
+async function getProof(req, res, next) {
+  try {
+    const order = await getOrderById(Number(req.params.id));
+    if (!order || (req.user.role === 'cashier' && order.branch_id !== req.user.branch_id)) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+    if (!order.payment_proof_path) return res.status(404).json({ message: 'No receipt photo for this order' });
+    res.json({ url: await signedProofUrl(order.payment_proof_path) });
+  } catch (err) { next(err); }
+}
+
+module.exports = { 
+  placeOrder, listOrders, getOrder, getReceipt, settlePayment, updateOrderStatus, 
+  voidOrder, transferOrder, combineOrders, uploadProof, getProof,
+};

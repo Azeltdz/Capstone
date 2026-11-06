@@ -13,12 +13,13 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
   useModal(() => {
     if (!busy) onClose();
   });
+  const [proofFile, setProofFile] = useState(null);
 
   const ready = isPaymentReady(method, cashInput, total, refInput) && !busy;
 
   function submit(e) {
     e.preventDefault();
-    if (ready) onConfirm(buildPaymentBody(method, cashInput, total, refInput));
+    if (ready) onConfirm(buildPaymentBody(method, cashInput, total, refInput), method === "gcash" ? proofFile : null);
   }
 
   return (
@@ -46,6 +47,8 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
           onRefChange={setRefInput}
           disabled={busy}
           autoFocus
+          proofFile={proofFile} 
+          onProofChange={setProofFile}
         />
 
         {error && <p className="notice notice--error" role="alert">{error}</p>}

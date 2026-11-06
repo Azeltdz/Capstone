@@ -1,6 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import ModalShell from "../../../components/ModalShell";
+import { AlertTriangle, Armchair, Minus, Plus } from "lucide-react";
+import Dialog from "../../../components/Dialog";
 import { useTables, useSaveTableLayout } from "../../../hooks/useTables";
 
 const MAX_TABLES = 50;
@@ -55,76 +56,122 @@ function LayoutEditor({ branch, tables, onClose }) {
   }
 
   return (
-    <ModalShell title={`Tables — ${branch.branch_name}`} subtitle="Number of tables and seats per table" onClose={requestClose}>
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-        <label className="menu-field">
-          Number of tables
-          <span style={{ display: "flex", gap: 6 }}>
-            <button type="button" className="menu-btn" aria-label="Remove one table"
-                    onClick={() => changeCount(count - 1)} disabled={count <= minCount}>−</button>
-            <input className="menu-input" type="number" min={minCount} max={MAX_TABLES} style={{ width: 80 }}
-                    value={count} onChange={(e) => changeCount(e.target.value)} />
-            <button type="button" className="menu-btn" aria-label="Add one table"
-                    onClick={() => changeCount(count + 1)} disabled={count >= MAX_TABLES}>+</button>
-          </span>
-        </label>
+    <Dialog
+      title={`Tables: ${branch.branch_name}`}
+      subtitle="Number of tables and seats per table"
+      size="lg"
+      busy={save.isPending}
+      onClose={requestClose}
+      footer={
+        <>
+          <button type="button" className="ui-btn" onClick={requestClose} disabled={save.isPending}>Cancel</button>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={handleSave} disabled={!dirty || save.isPending}>
+            {save.isPending ? "Saving…" : "Save tables"}
+          </button>
+        </>
+      }
+    >
+      <div className="ui-form">
+        <div className="br-tools">
+          <div className="ui-field">
+            <span className="ui-field__label">Number of tables</span>
+            <div className="ui-stepper" role="group" aria-label="Number of tables">
+              <button type="button" className="ui-stepper__btn" aria-label="Remove one table" onClick={() => changeCount(count - 1)} disabled={count <= minCount}>
+                <Minus size={16} aria-hidden="true" />
+              </button>
+              <input
+                className="ui-stepper__input"
+                type="number"
+                inputMode="numeric"
+                min={minCount}
+                max={MAX_TABLES}
+                value={count}
+                aria-label="Number of tables"
+                onChange={(e) => changeCount(e.target.value)}
+              />
+              <button type="button" className="ui-stepper__btn" aria-label="Add one table" onClick={() => changeCount(count + 1)} disabled={count >= MAX_TABLES}>
+                <Plus size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
 
-        <label className="menu-field">
-          Set every table to
-          <span style={{ display: "flex", gap: 6 }}>
-            <input className="menu-input" type="number" min={1} max={MAX_SEATS} style={{ width: 80 }}
-                    value={bulk} onChange={(e) => setBulk(clamp(toInt(e.target.value) || 1, 1, MAX_SEATS))} />
-            <button type="button" className="menu-btn" onClick={applyToAll} disabled={count === 0}>Apply</button>
-          </span>
-        </label>
-      </div>
-
-      {minCount > 0 && (
-        <p className="menu-subtle">Table {minCount} has guests, so you can't go below {minCount} tables until it's cleared.</p>
-      )}
-      {count < initial.count && (
-        <p className="menu-subtle" role="status">
-          {count + 1 === initial.count ? `Table ${initial.count}` : `Tables ${count + 1}–${initial.count}`} will be removed
-          from the floor. Their order history is kept.
-        </p>
-      )}
-
-      {count === 0 ? (
-        <p className="loading-text">No tables. Dine-in orders won't be possible at this branch.</p>
-      ) : (
-        <div className="table-wrap" style={{ maxHeight: 320, overflowY: "auto" }}>
-          <table className="data-table">
-            <thead><tr><th>Table</th><th>Seats</th><th>Status</th></tr></thead>
-            <tbody>
-              {numbers.map((n) => (
-                <tr key={n}>
-                  <td className="cell-strong">Table {n}</td>
-                  <td>
-                    <input className="menu-input" type="number" min={1} max={MAX_SEATS} style={{ width: 80 }}
-                            aria-label={`Seats at table ${n}`} value={seatsFor(n)}
-                            onChange={(e) => setSeat(n, e.target.value)} />
-                  </td>
-                  <td>
-                    {occupied.has(n) ? <span className="badge badge-flag">Occupied</span>
-                      : n > initial.count ? <span className="badge badge-cash">New</span>
-                      : <span className="badge badge-good">Available</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="ui-field">
+            <span className="ui-field__label">Set every table to</span>
+            <div className="br-tools__row">
+              <div className="ui-stepper">
+                <input
+                  className="ui-stepper__input"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_SEATS}
+                  value={bulk}
+                  aria-label="Seats for every table"
+                  onChange={(e) => setBulk(clamp(toInt(e.target.value) || 1, 1, MAX_SEATS))}
+                />
+                <span className="ui-stepper__unit">seats</span>
+              </div>
+              <button type="button" className="ui-btn" onClick={applyToAll} disabled={count === 0}>Apply</button>
+            </div>
+          </div>
         </div>
-      )}
 
-      {error && <p className="error-text" role="alert">{error}</p>}
+        {minCount > 0 && (
+          <p className="ui-note">Table {minCount} has guests, so you can't go below {minCount} tables until it's cleared.</p>
+        )}
+        {count < initial.count && (
+          <p className="ui-note" role="status">
+            {count + 1 === initial.count ? `Table ${initial.count}` : `Tables ${count + 1}–${initial.count}`} will be removed
+            from the floor. Their order history is kept.
+          </p>
+        )}
 
-      <div className="menu-modal-actions">
-        <button type="button" className="menu-btn" onClick={requestClose} disabled={save.isPending}>Cancel</button>
-        <button type="button" className="menu-btn menu-btn-primary" onClick={handleSave} disabled={!dirty || save.isPending}>
-          {save.isPending ? "Saving…" : "Save tables"}
-        </button>
+        {count === 0 ? (
+          <div className="ui-state ui-state--compact">
+            <span className="ui-state__icon" aria-hidden="true"><Armchair size={22} /></span>
+            <p className="ui-state__title">No tables</p>
+            <p className="ui-state__text">Dine-in orders won't be possible at this branch.</p>
+          </div>
+        ) : (
+          <ul className="br-tables">
+            {numbers.map((n) => (
+              <li className="br-tbl" key={n}>
+                <div className="br-tbl__top">
+                  <span className="br-tbl__name">Table {n}</span>
+                  {occupied.has(n) ? (
+                    <span className="ui-chip ui-chip--warn">Occupied</span>
+                  ) : n > initial.count ? (
+                    <span className="ui-chip ui-chip--info">New</span>
+                  ) : (
+                    <span className="ui-chip ui-chip--ok">Available</span>
+                  )}
+                </div>
+                <label className="br-tbl__seats">
+                  <Armchair size={16} aria-hidden="true" />
+                  <input
+                    className="ui-input"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={MAX_SEATS}
+                    aria-label={`Seats at table ${n}`}
+                    value={seatsFor(n)}
+                    onChange={(e) => setSeat(n, e.target.value)}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {error && (
+          <p className="dash-alert" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        )}
       </div>
-    </ModalShell>
+    </Dialog>
   );
 }
 
@@ -134,15 +181,19 @@ export default function ManageTablesModal({ branch, onClose }) {
   if (tables) return <LayoutEditor branch={branch} tables={tables} onClose={onClose} />;
 
   return (
-    <ModalShell title={`Tables — ${branch.branch_name}`} onClose={onClose}>
+    <Dialog title={`Tables: ${branch.branch_name}`} size="lg" onClose={onClose}>
       {error ? (
-        <>
-          <p className="error-text">Couldn't load tables. {error.message}</p>
-          <button type="button" className="menu-btn" onClick={() => refetch()}>Try again</button>
-        </>
+        <div className="ui-state ui-state--error" role="alert">
+          <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+          <p className="ui-state__title">Couldn't load tables</p>
+          <p className="ui-state__text">{error.message}</p>
+          <button type="button" className="ui-btn" onClick={() => refetch()}>Try again</button>
+        </div>
       ) : (
-        <p className="loading-text">Loading tables…</p>
+        <div className="ui-skeleton" aria-busy="true" aria-label="Loading tables">
+          {Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+        </div>
       )}
-    </ModalShell>
+    </Dialog>
   );
 }

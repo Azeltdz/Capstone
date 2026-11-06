@@ -541,7 +541,16 @@ async function combineOrders({ main_id, other_ids, user_id, branch_id = null }) 
   return getOrderById(main_id);
 }
 
+async function setProofPath({ id, path }) {
+  const { rows } = await pool.query(
+    `UPDATE transactions t SET payment_proof_path = $2
+      FROM (SELECT payment_proof_path AS old FROM transactions WHERE transaction_id = $1) o
+      WHERE t.transaction_id = $1
+      RETURNING o.old AS old_path`, [id, path]);
+  return rows[0]?.old_path ?? null;
+}
+
 module.exports = {
   createOrderWithItems, getOrdersFiltered, getOrderById, settleOrder, completeOrder,
-  voidOrder, transferOrder, combineOrders,
+  voidOrder, transferOrder, combineOrders, setProofPath,
 };
