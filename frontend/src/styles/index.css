@@ -13,9 +13,10 @@
   /* Secondary Colors */
   --secondary: #8B6BB3;
   --secondary-light: #F7EEE8;
+  --icon: #75665D;
   /* Status Colors */
   --green: #27834A;
-  --orange: #D9822B;
+  --orange: #F59E0B;
   --red: #C0392B;
   /* Background & Surfaces */
   --bg-page: #FAF7F4;
@@ -45,11 +46,6 @@
   --ui-line-strong: #8791a3;
   --ui-tap: 2.75rem;
   --ctl: 2.25rem;
-
-  --tt-free-bg: #ffffff;   --tt-free-border: #d5dbe5;
-  --tt-unpaid-bg: #fff4d6; --tt-unpaid-border: #e8a900; --tt-unpaid-ink: #7a5200;
-  --tt-paid-bg: #e4f6e9;   --tt-paid-border: #2e9e55;   --tt-paid-ink: #14612f;
-  --tt-busy-bg: #eaeef6;   --tt-busy-border: #8a98b5;   --tt-busy-ink: #3a4763;
 }
 
 body {
@@ -634,7 +630,7 @@ h2, h3 { line-height: 1.3; }
   margin-left: auto;
   padding: 0 0.4rem;
   border-radius: 999px;
-  background: #b3600a;
+  background: var(--orange);
   color: #fff;
   font-size: var(--fs-xs);
   font-weight: 700;

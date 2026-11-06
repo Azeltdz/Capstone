@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { addDays, format, parseISO } from "date-fns";
 import {
   AlertTriangle, ArrowUpDown, Banknote, CalendarDays, Clock, CreditCard, Download, FilterX, Percent,
-  Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Info, Plus
+  Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Plus
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import { useBranches } from "../../hooks/useBranches";
@@ -44,7 +44,6 @@ const SORT_OPTIONS = [
 const PAYMENT_ORDER = ["cash", "gcash"];
 const PRESET_DAYS = { today: 1, "7d": 7, "30d": 30, "365d": 365 };
 
-const CUSTOM_RANGE_SUPPORTED = false;
 const MAX_RANGE_DAYS = 366;
 
 const isoShift = (iso, delta) => format(addDays(parseISO(iso), delta), "yyyy-MM-dd");
@@ -97,7 +96,7 @@ export default function TransactionsView() {
   const { data: branches = [] } = useBranches();
   const colors = useMemo(() => buildBranchColors(branches), [branches]);
 
-  const customActive = customOpen && CUSTOM_RANGE_SUPPORTED;
+  const customActive = customOpen;
   const scope = {
     period: customActive ? "custom" : period,
     ...(customActive ? { from: customFrom, to: customTo } : {}),
@@ -211,12 +210,13 @@ export default function TransactionsView() {
             <CalendarDays className="dash-select__icon" size={16} aria-hidden="true" />
             <select
               className="dash-select__control"
-              value={period}
+              value={customOpen ? "custom" : period}
               onChange={(e) => {
                 setPeriod(e.target.value);
                 setCustomOpen(false);
               }}
             >
+              {customOpen && <option value="custom" disabled>Custom range</option>}
               {PERIOD_OPTIONS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
             </select>
           </label>
@@ -291,14 +291,6 @@ export default function TransactionsView() {
           </button>
         </div>
       </div>
-
-      {customOpen && !CUSTOM_RANGE_SUPPORTED && (
-        <p className="dash-alert dash-alert--info" role="status">
-          <Info size={16} aria-hidden="true" />
-          <span>Custom dates need a backend update. For now the page still shows {presetLabel}.</span>
-        </p>
-      )}
-
       {/* ----- KPI cards ----- */}
       {summary.isLoading ? (
         <section className="stat-section" aria-label="Transaction summary" aria-busy="true">

@@ -19,15 +19,15 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
 ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
 const COLORS = {
-  navy: "#1e3a5f",
-  blue: "#4a90d9",
+  primary: "#C9652B",
+  secondary: "#E9A23B",
   purple: "#7c5cbf",
   orange: "#b3600a",
   border: "#e2e5ea",
   textSecondary: "#6b7280",
 };
 
-const BRANCH_COLORS = [COLORS.navy, COLORS.blue, COLORS.purple, COLORS.orange];
+const BRANCH_COLORS = [COLORS.primary, COLORS.secondary, COLORS.purple, COLORS.orange];
 const withAlpha = (hex, alpha) => `${hex}${alpha}`;
 
 const MAX_LIST = 10;       // rows in the View more dialogs
@@ -566,14 +566,14 @@ export default function DashboardView() {
         <div className="stat-grid-5">
           <StatCard
             icon={Banknote}
-            tone="navy"
+            tone="orange"
             label={days === 1 && range.to === today ? "Today's sales" : "Sales"}
             value={formatPeso(totals.sales)}
             {...changeVsPrevious(totals.sales, totals.salesPrev, prevLabel)}
           />
           <StatCard
             icon={Receipt}
-            tone="blue"
+            tone="orange"
             label="Transactions"
             value={totals.tx}
             {...changeVsPrevious(totals.tx, totals.txPrev, prevLabel)}
@@ -589,7 +589,7 @@ export default function DashboardView() {
           />
           <StatCard
             icon={Flag}
-            tone="purple"
+            tone="orange"
             label="Analytics flags"
             value={flagCount}
             change={flagCount ? `${pacePlaces} branch pace, ${reorders} reorder` : "No flags"}
@@ -598,7 +598,7 @@ export default function DashboardView() {
           />
           <StatCard
             icon={Wallet}
-            tone="green"
+            tone="orange"
             label="Unpaid bills"
             value={formatPeso(unpaid.amount)}
             change={unpaid.bills ? `${unpaid.bills} open · not counted as sales` : "No open bills"}

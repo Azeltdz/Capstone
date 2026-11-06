@@ -115,7 +115,7 @@
 }
 .back-link:hover {
   background: var(--primary);
-  color: var(--tt-free-bg);
+  color: var(--bg-page);
   transform: translateX(5px);
   padding: 0 1.25rem 0 0.5rem;;
 }

@@ -1,6 +1,6 @@
 const model = require('../models/transactionModel');
 const { getAllBranches } = require('../models/branchModel');
-const { TZ, manilaToday, shiftDate, dateRange, monthRange } = require('../utils/dates');
+const { TZ, manilaToday, shiftDate, dateRange, monthRange, isIsoDate, daysBetween } = require('../utils/dates');
 const { toCsv } = require('../utils/csv');
 
 const PERIODS = {
@@ -18,14 +18,33 @@ const clampInt = (v, fallback, min, max) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 
-function parseFilters(q) {
+const MAX_RANGE_DAYS = 366;
+
+function resolveRange(q) {
+  const today = manilaToday();
+
+  if (q.period === 'custom' && isIsoDate(q.from) && isIsoDate(q.to) && q.from <= q.to && q.to <= today) {
+    const days = daysBetween(q.from, q.to);
+    if (days <= MAX_RANGE_DAYS) {
+      return {
+        period: 'custom',
+        from: q.from,
+        to: q.to,
+        granularity: days === 1 ? 'hour' : days <= 90 ? 'day' : 'month',
+      };
+    }
+  }
+
   const period = PERIODS[q.period] ? q.period : 'today';
   const { days, granularity } = PERIODS[period];
-  const to = manilaToday();
+  return { period, from: shiftDate(today, -(days - 1)), to: today, granularity };
+}
+
+function parseFilters(q) {
+  const { period, from, to, granularity } = resolveRange(q);
   const branchId = Number(q.branchId);
   return {
-    period, granularity, to,
-    from: shiftDate(to, -(days - 1)),
+    period, granularity, from, to,
     branchId: Number.isInteger(branchId) && branchId > 0 ? branchId : null,
     orderType: ORDER_TYPES.has(q.orderType) ? q.orderType : null,
     search: (q.search || '').trim().slice(0, 100),
