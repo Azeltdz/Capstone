@@ -1,0 +1,197 @@
+/* ====== Food costing ===== */
+.content:has(> .cost-page) { padding: 0.75rem 1rem 1rem; }
+
+.cost-page {
+  container: cost / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+/* ----- tabs ----- */
+/* the baseline is a shadow, so each tab's coloured bar can sit exactly on top of it */
+.cost-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--ui-line);
+}
+.cost-tabs::-webkit-scrollbar { display: none; }
+
+.cost-tab {
+  --tab-accent: var(--navy);
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2.75rem;
+  padding: 0 1rem 0 0.625rem;
+  border: 0;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: transparent;
+  color: #4b5563;
+  font: inherit;
+  font-size: var(--fs-base);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.cost-tab::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--tab-accent);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.cost-tab__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.5rem;
+  background: #eef0f3;
+  color: #6b7280;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cost-tab:hover {
+  background: color-mix(in srgb, var(--tab-accent) 6%, transparent);
+  color: color-mix(in srgb, var(--tab-accent) 85%, #000);
+}
+.cost-tab:hover::after { opacity: 0.35; transform: scaleX(1); }
+.cost-tab:focus-visible { outline: 3px solid var(--blue-accent); outline-offset: -3px; }
+
+.cost-tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--tab-accent) 9%, transparent);
+  color: color-mix(in srgb, var(--tab-accent) 85%, #000);
+  font-weight: 700;
+}
+.cost-tab[aria-selected="true"]::after { opacity: 1; transform: scaleX(1); }
+.cost-tab[aria-selected="true"] .cost-tab__icon { background: var(--tab-accent); color: #fff; }
+
+.cost-tabpanel { display: flex; flex-direction: column; gap: 0.625rem; min-width: 0; }
+
+.cost-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.cost-foot > svg { flex-shrink: 0; margin-top: 0.15em; }
+
+/* ----- panel + toolbar: search on the left, filters on the right ----- */
+.cost-panel { gap: 0.75rem; }
+.cost-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; }
+.cost-toolbar .pos-search { flex: 1 1 15rem; max-width: 28rem; }
+.cost-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+
+/* ----- table ----- */
+.cost-table-wrap { overflow-x: auto; border: 1px solid var(--ui-line); border-radius: 0.75rem; }
+.cost-table { width: 100%; min-width: 44rem; border-collapse: collapse; font-size: var(--fs-base); }
+.cost-table th {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--ui-line);
+  background: #f8fafc;
+  color: #4b5563;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+.cost-table td { padding: 0.5rem 0.75rem; border-bottom: 1px solid #eef0f3; vertical-align: middle; }
+.cost-table tbody tr:last-child td { border-bottom: 0; }
+
+.cost-row { transition: background-color 0.12s ease; }
+.cost-row:hover td { background: #f6f9fe; }
+.cost-row--hidden .cost-name,
+.cost-row--hidden .cost-num { opacity: 0.6; }
+
+.cost-name { font-weight: 600; }
+.cost-hidden { margin-left: 0.5rem; }
+.cost-num { font-variant-numeric: tabular-nums; }
+.cost-muted { color: var(--text-secondary); }
+
+.cost-margin { display: flex; flex-direction: column; gap: 0.375rem; min-width: 8rem; }
+.cost-margin__value { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cost-meter { display: block; width: clamp(5rem, 9vw, 8rem); height: 0.5rem; border-radius: 999px; background: #e9ebee; overflow: hidden; }
+.cost-meter::after { content: ""; display: block; width: var(--pct, 0%); height: 100%; border-radius: inherit; background: #34a853; }
+.cost-meter--high::after { background: #e08a1e; }
+
+.cost-td--actions { width: 1%; white-space: nowrap; }
+.cost-actions { display: flex; align-items: center; justify-content: flex-end; }
+.cost-actions .ui-btn { height: 2.25rem; }
+
+/* =====================================================================
+   Container + media queries (kept at the bottom, grouped by page)
+   ===================================================================== */
+
+/* ----- Food costing ----- */
+
+/* table becomes cards when the page area is narrow (follows the container, not the screen) */
+@container cost (max-width: 48rem) {
+  .cost-table-wrap { overflow: visible; border: 0; border-radius: 0; }
+  .cost-table,
+  .cost-table tbody { display: block; min-width: 0; }
+  .cost-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  .cost-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    margin-bottom: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border: 1px solid var(--ui-line);
+    border-radius: 0.875rem;
+    background: #fff;
+  }
+  .cost-row:hover td { background: transparent; }
+
+  .cost-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.125rem 0;
+    border: 0;
+    text-align: right;
+  }
+  .cost-table td::before { content: attr(data-label); flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-secondary); text-align: left; }
+
+  /* the item name is the card header */
+  .cost-table .cost-td--name { display: block; text-align: left; }
+  .cost-table .cost-td--name::before,
+  .cost-table .cost-td--actions::before { content: none; }
+
+  .cost-margin { align-items: flex-end; }
+  .cost-table .cost-td--actions { width: auto; padding-top: 0.5rem; }
+  .cost-actions .ui-btn { width: 100%; height: 2.5rem; }
+}
+
+/* narrow: search takes its own row, filters fill the next one as a 2-column grid */
+@container cost (max-width: 40rem) {
+  .cost-toolbar .pos-search { flex-basis: 100%; max-width: none; }
+  .cost-filters { display: grid; flex: 1 1 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-left: 0; }
+  .cost-filters .dash-select,
+  .cost-filters .dash-select__control { width: 100%; }
+  .cost-filters .ui-btn { grid-column: 1 / -1; justify-content: center; }
+}
+
+@media (max-width: 47.99rem) {
+  .content:has(> .cost-page) { padding: 0.5rem 0.625rem 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cost-row, .cost-tab, .cost-tab::after, .cost-tab__icon { transition: none; }
+}

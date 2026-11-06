@@ -16,7 +16,7 @@ function SortHeader({ label, sortKey, activeKey, dir, onSort, className }) {
   const Icon = active ? (dir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
   return (
     <th scope="col" className={className} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
-      <button type="button" className={`txn-sort-btn${active ? " is-active" : ""}`} onClick={() => onSort(sortKey)}>
+      <button type="button" className={`ui-sort-btn${active ? " is-active" : ""}`} onClick={() => onSort(sortKey)}>
         {label}
         <Icon size={14} aria-hidden="true" />
       </button>

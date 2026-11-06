@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
-import SortHeader from "../../../components/SortHeader";
+import { Link } from "react-router-dom";
+import {
+  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, ChefHat, Filter, FilterX, Plus, Search, SearchX, Tag,
+  UtensilsCrossed, X,
+} from "lucide-react";
+import Pagination from "../../../components/Pagination";
 import { getCategoryMeta } from "../../../constants/categoryMeta";
 import { TARGET_FOOD_COST_PCT, costTone } from "../../../constants/costing";
 import { formatPeso } from "../../../utils/format";
-
-const PAGE_SIZES = [10, 25, 50];
-const COLUMNS = 7;
 
 const SORT_VALUE = {
   price: (i) => i.selling_price,
@@ -29,6 +31,19 @@ const STATUS_FILTERS = {
   missing: (i) => i.bom_count === 0,
   high: (i) => i.food_cost_percent != null && i.food_cost_percent > TARGET_FOOD_COST_PCT,
 };
+
+function SortHeader({ label, sortKey, activeKey, dir, onSort }) {
+  const active = activeKey === sortKey;
+  const Icon = active ? (dir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+  return (
+    <th scope="col" aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" className={`ui-sort-btn${active ? " is-active" : ""}`} onClick={() => onSort(sortKey)}>
+        {label}
+        <Icon size={14} aria-hidden="true" />
+      </button>
+    </th>
+  );
+}
 
 export default function CostingPanel({ items, onOpenRecipe }) {
   const [search, setSearch] = useState("");
@@ -59,11 +74,7 @@ export default function CostingPanel({ items, onOpenRecipe }) {
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const page = Math.min(pageState.key === filterKey ? pageState.page : 1, pageCount);
-  const goToPage = (p) => setPageState({ key: filterKey, page: p });
-
   const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const rangeStart = filtered.length ? (page - 1) * pageSize + 1 : 0;
-  const rangeEnd = Math.min(page * pageSize, filtered.length);
   const hasFilters = search !== "" || category !== "all" || status !== "all";
 
   function handleSort(key) {
@@ -81,110 +92,155 @@ export default function CostingPanel({ items, onOpenRecipe }) {
   }
 
   return (
-    <>
-      <div className="table-toolbar">
-        <div className="search-wrap">
-          <span className="search-icon" aria-hidden="true">🔍</span>
+    <section className="panel cost-panel" aria-label="Menu costing">
+      <div className="cost-toolbar">
+        <div className="pos-search" role="search">
+          <Search className="pos-search__icon" size={18} aria-hidden="true" />
           <input
-            type="text" className="search-input" placeholder="Search menu item…"
-            aria-label="Search menu items" value={search} onChange={(e) => setSearch(e.target.value)}
+            className="pos-search__input"
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search menu item"
+            aria-label="Search menu items"
+            autoComplete="off"
+            enterKeyHint="search"
           />
           {search && (
-            <button type="button" className="search-clear" onClick={() => setSearch("")} aria-label="Clear search">✕</button>
+            <button type="button" className="pos-search__clear" onClick={() => setSearch("")} aria-label="Clear search">
+              <X size={16} aria-hidden="true" />
+            </button>
           )}
         </div>
-        <select className="select-input" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category">
-          <option value="all">All categories</option>
-          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select className="select-input" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
-          <option value="all">All items</option>
-          <option value="missing">Missing recipe</option>
-          <option value="high">Above target cost</option>
-        </select>
-        {hasFilters && <button type="button" className="btn-text" onClick={clearFilters}>Clear filters</button>}
-      </div>
 
-      <div className="table-wrap">
-        <table className="data-table">
-          <thead>
-            <tr>
-              <SortHeader label="Menu Item" sortKey="name" activeKey={sort} dir={dir} onSort={handleSort} />
-              <th>Category</th>
-              <SortHeader label="Sell Price" sortKey="price" activeKey={sort} dir={dir} onSort={handleSort} />
-              <SortHeader label="Cost / Serving" sortKey="cost" activeKey={sort} dir={dir} onSort={handleSort} />
-              <SortHeader label="Gross Margin" sortKey="margin" activeKey={sort} dir={dir} onSort={handleSort} />
-              <th>Margin Bar</th>
-              <th>Recipe</th>
-            </tr>
-          </thead>
-          <tbody>
-            {pageRows.length === 0 && (
-              <tr>
-                <td colSpan={COLUMNS} className="table-status">
-                  {items.length === 0 ? "No menu items yet. Add them on the Menu page." : "No menu items match your filters."}
-                </td>
-              </tr>
-            )}
-            {pageRows.map((item) => {
-              const costed = item.margin_percent != null;
-              return (
-                <tr key={item.item_id} style={{ opacity: item.is_available ? 1 : 0.6 }}>
-                  <td>
-                    {item.item_name}
-                    {!item.is_available && <span className="badge badge-muted" style={{ marginLeft: 6 }}>Hidden</span>}
-                  </td>
-                  <td>
-                    <span className="menu-pill" style={{ "--pill-accent": getCategoryMeta(item.category).accent }}>
-                      {item.category || "—"}
-                    </span>
-                  </td>
-                  <td>{formatPeso(item.selling_price)}</td>
-                  <td>{item.cost_per_serving != null ? formatPeso(item.cost_per_serving) : "—"}</td>
-                  <td className={costTone(item.food_cost_percent)}>
-                    {costed
-                      ? `${formatPeso(item.gross_margin)} · ${item.margin_percent.toFixed(1)}%`
-                      : <span className="badge badge-warn">No recipe</span>}
-                  </td>
-                  <td>
-                    <div className="mini-bar-track" role="img" aria-label={costed ? `Margin ${item.margin_percent}%` : "No margin"}>
-                      {costed && (
-                        <div
-                          className={`mini-bar ${item.food_cost_percent <= TARGET_FOOD_COST_PCT ? "green" : "orange"}`}
-                          style={{ width: `${Math.max(0, Math.min(100, item.margin_percent))}%` }}
-                        />
-                      )}
-                    </div>
-                  </td>
-                  <td>
-                    <button type="button" className="action-link" onClick={() => onOpenRecipe(item)}>
-                      {item.bom_count ? `${item.bom_count} ingredient${item.bom_count === 1 ? "" : "s"}` : "Add recipe"}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {filtered.length > 0 && (
-        <div className="table-pagination">
-          <div className="pagination-info">
-            Showing {rangeStart}-{rangeEnd} of {filtered.length}
-            <select className="select-input select-sm" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
-              {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
+        <div className="cost-filters">
+          <label className="dash-select">
+            <span className="sr-only">Category</span>
+            <Tag className="dash-select__icon" size={16} aria-hidden="true" />
+            <select className="dash-select__control" value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="all">All categories</option>
+              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
-          </div>
-          <div className="pagination-controls">
-            <button type="button" className="btn-outline btn-sm" disabled={page <= 1} onClick={() => goToPage(1)}>« First</button>
-            <button type="button" className="btn-outline btn-sm" disabled={page <= 1} onClick={() => goToPage(page - 1)}>‹ Prev</button>
-            <span className="pagination-page">Page {page} of {pageCount}</span>
-            <button type="button" className="btn-outline btn-sm" disabled={page >= pageCount} onClick={() => goToPage(page + 1)}>Next ›</button>
-            <button type="button" className="btn-outline btn-sm" disabled={page >= pageCount} onClick={() => goToPage(pageCount)}>Last »</button>
-          </div>
+          </label>
+
+          <label className="dash-select">
+            <span className="sr-only">Status</span>
+            <Filter className="dash-select__icon" size={16} aria-hidden="true" />
+            <select className="dash-select__control" value={status} onChange={(e) => setStatus(e.target.value)}>
+              <option value="all">All items</option>
+              <option value="missing">Missing recipe</option>
+              <option value="high">Above target cost</option>
+            </select>
+          </label>
+
+          {hasFilters && (
+            <button type="button" className="ui-btn ui-btn--ghost" onClick={clearFilters}>
+              <FilterX size={16} aria-hidden="true" /> Clear filters
+            </button>
+          )}
         </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="ui-state">
+          <span className="ui-state__icon" aria-hidden="true">
+            {items.length === 0 ? <UtensilsCrossed size={22} /> : <SearchX size={22} />}
+          </span>
+          <p className="ui-state__title">{items.length === 0 ? "No menu items yet" : "No menu items found"}</p>
+          <p className="ui-state__text">
+            {items.length === 0 ? "Add dishes on the Menu page to start costing them." : "Nothing matches these filters."}
+          </p>
+          {items.length === 0 ? (
+            <Link className="ui-btn ui-btn--primary" to="/owner/menu">Go to Menu</Link>
+          ) : (
+            <button type="button" className="ui-btn" onClick={clearFilters}>
+              <FilterX size={16} aria-hidden="true" /> Clear filters
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="cost-table-wrap">
+            <table className="cost-table">
+              <thead>
+                <tr>
+                  <SortHeader label="Menu item" sortKey="name" activeKey={sort} dir={dir} onSort={handleSort} />
+                  <th scope="col">Category</th>
+                  <SortHeader label="Sell price" sortKey="price" activeKey={sort} dir={dir} onSort={handleSort} />
+                  <SortHeader label="Cost / serving" sortKey="cost" activeKey={sort} dir={dir} onSort={handleSort} />
+                  <SortHeader label="Gross margin" sortKey="margin" activeKey={sort} dir={dir} onSort={handleSort} />
+                  <th scope="col"><span className="sr-only">Recipe</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((item) => {
+                  const costed = item.margin_percent != null;
+                  const high = costed && item.food_cost_percent > TARGET_FOOD_COST_PCT;
+                  return (
+                    <tr key={item.item_id} className={`cost-row${item.is_available ? "" : " cost-row--hidden"}`}>
+                      <td className="cost-td--name">
+                        <span className="cost-name">{item.item_name}</span>
+                        {!item.is_available && <span className="ui-chip ui-chip--neutral cost-hidden">Hidden</span>}
+                      </td>
+                      <td data-label="Category">
+                        <span className="ui-chip ui-chip--accent" style={{ "--accent": getCategoryMeta(item.category).accent }}>
+                          {item.category || "—"}
+                        </span>
+                      </td>
+                      <td data-label="Sell price" className="cost-num">{formatPeso(item.selling_price)}</td>
+                      <td data-label="Cost / serving" className="cost-num">
+                        {item.cost_per_serving != null ? formatPeso(item.cost_per_serving) : "—"}
+                      </td>
+                      <td data-label="Gross margin">
+                        {costed ? (
+                          <div className="cost-margin">
+                            <span className={`cost-margin__value ${costTone(item.food_cost_percent)}`}>
+                              {formatPeso(item.gross_margin)} · {item.margin_percent.toFixed(1)}%
+                            </span>
+                            <span
+                              className={`cost-meter${high ? " cost-meter--high" : ""}`}
+                              style={{ "--pct": `${Math.max(0, Math.min(100, item.margin_percent))}%` }}
+                              role="img"
+                              aria-label={`Margin ${item.margin_percent}%`}
+                            />
+                          </div>
+                        ) : (
+                          <span className="ui-chip ui-chip--warn">
+                            <AlertTriangle size={14} aria-hidden="true" /> No recipe
+                          </span>
+                        )}
+                      </td>
+                      <td className="cost-td--actions">
+                        <div className="cost-actions">
+                          {item.bom_count ? (
+                            <button type="button" className="ui-btn" onClick={() => onOpenRecipe(item)}>
+                              <ChefHat size={16} aria-hidden="true" />
+                              {item.bom_count} ingredient{item.bom_count === 1 ? "" : "s"}
+                            </button>
+                          ) : (
+                            <button type="button" className="ui-btn ui-btn--primary" onClick={() => onOpenRecipe(item)}>
+                              <Plus size={16} aria-hidden="true" /> Add recipe
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            total={filtered.length}
+            pageSize={pageSize}
+            onPage={(p) => setPageState({ key: filterKey, page: p })}
+            onPageSize={setPageSize}
+          />
+        </>
       )}
-    </>
+    </section>
   );
 }

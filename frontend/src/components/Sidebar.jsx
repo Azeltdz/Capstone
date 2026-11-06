@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { NavLink, matchPath, useLocation } from "react-router-dom";
 import {
-  BookOpen, Calculator, ClipboardList, Ellipsis, LayoutDashboard, LogOut, Package, Receipt, ReceiptText,
-  Settings, Store, TrendingUp, Users, UtensilsCrossed, X,
+  BookOpen, Calculator, ClipboardList, Ellipsis, LayoutDashboard, LogOut, Package, PanelLeftClose, PanelLeftOpen,
+  Receipt, ReceiptText, Settings, Store, TrendingUp, Users, UtensilsCrossed, X,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import ConfirmDialog from "./ConfirmDialog";
 
 const ICON_PROPS = { strokeWidth: 1.9, "aria-hidden": true };
+const COLLAPSE_KEY = "sb-collapsed";
 
 // Layouts pass a key such as "pos". Anything not listed here is rendered as-is.
 const ICONS = {
@@ -33,9 +35,25 @@ export default function Sidebar({ sections }) {
   const { logout } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const moreRef = useRef(null);
   const closeRef = useRef(null);
   const titleId = useId();
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch {
+      /* storage unavailable, keep in-memory state only */
+    }
+  }, [collapsed]);
 
   const allItems = sections.flatMap((s) => s.items);
   const hasMore = allItems.length > MAX_TABS;
@@ -79,13 +97,41 @@ export default function Sidebar({ sections }) {
       </span>
     );
 
+  const handleConfirmLogout = () => {
+    setConfirmLogout(false);
+    logout();
+  };
+
+  const toggleButton = (
+    <button
+      type="button"
+      className="sb-toggle"
+      onClick={() => setCollapsed((c) => !c)}
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+    >
+      {collapsed ? <PanelLeftOpen size={20} {...ICON_PROPS} /> : <PanelLeftClose size={20} {...ICON_PROPS} />}
+    </button>
+  );
+
   return (
     <>
-      <nav className={`sb${hasMore ? " sb--has-more" : ""}`} aria-label="Main navigation">
+      <nav
+        className={`sb${hasMore ? " sb--has-more" : ""}${collapsed ? " sb--collapsed" : ""}`}
+        aria-label="Main navigation"
+      >
         <div className="sb-list">
           {sections.map((section, i) => (
             <div className="sb-section" key={section.label || i}>
-              {section.label && <p className="sb-heading">{section.label}</p>}
+              {i === 0 ? (
+                <div className="sb-head">
+                  {section.label && <p className="sb-heading">{section.label}</p>}
+                  {toggleButton}
+                </div>
+              ) : (
+                section.label && <p className="sb-heading">{section.label}</p>
+              )}
               {section.items.map((item) => (
                 <NavLink
                   key={item.to}
@@ -124,7 +170,7 @@ export default function Sidebar({ sections }) {
         </div>
 
         <div className="sb-footer">
-          <button type="button" className="sb-item sb-logout" onClick={() => logout()}>
+          <button type="button" className="sb-item sb-logout" title="Log out" onClick={() => setConfirmLogout(true)}>
             <span className="sb-icon" aria-hidden="true"><LogOut {...ICON_PROPS} /></span>
             <span className="sb-label">Log out</span>
           </button>
@@ -170,7 +216,7 @@ export default function Sidebar({ sections }) {
                 className="sb-sheet__logout"
                 onClick={() => {
                   setOpen(false);
-                  logout();
+                  setConfirmLogout(true);
                 }}
               >
                 <LogOut size={18} aria-hidden="true" /> Log out
@@ -178,6 +224,17 @@ export default function Sidebar({ sections }) {
             </div>
           </div>
         </div>
+      )}
+
+      {confirmLogout && (
+        <ConfirmDialog
+          title="Log out?"
+          message="Are you sure you want to log out?"
+          confirmLabel="Logout"
+          cancelLabel="Cancel"
+          onConfirm={handleConfirmLogout}
+          onCancel={() => setConfirmLogout(false)}
+        />
       )}
     </>
   );
