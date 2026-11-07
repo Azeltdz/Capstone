@@ -6,11 +6,13 @@ import GuestsModal from "./pos/GuestsModal";
 import MenuStep from "./pos/MenuStep";
 import CartPanel from "./pos/CartPanel";
 import OrderPlacedModal from "./pos/OrderPlacedModal";
+import DeliveryDetailsModal from "./pos/DeliveryDetailsModal";
+import { deliveryPayload } from "../../validation/delivery";
 import PaymentModal from "../../components/payment/PaymentModal";
 import ConfirmDialog from "../../components/ConfirmDialog";
 import { usePlaceOrder } from "../../hooks/useOrders";
 import { validateOrderForm } from "../../validation/orderSchemas";
-import { addFee, calcOrderTotals, containerFee } from "../../utils/pricing";
+import { addFee, calcOrderTotals, containerFee, deliveryFeeOf } from "../../utils/pricing";
 import { formatPeso } from "../../utils/format";
 import { printKitchenTicket } from "../../utils/kitchenTicket";
 import { uploadPaymentProof } from "../../api/orders";
@@ -25,6 +27,8 @@ export default function POSView() {
   const [pendingTable, setPendingTable] = useState(null); // table waiting for its guest count
   const [cart, setCart] = useState({});
   const [containers, setContainers] = useState({});
+  const [delivery, setDelivery] = useState(null); // delivery / pickup details
+  const [showDelivery, setShowDelivery] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [pwd, setPwd] = useState(NO_PWD);
   const [payTiming, setPayTiming] = useState("now");
@@ -42,9 +46,9 @@ export default function POSView() {
   const total = useMemo(
     () => addFee(
       calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))),
-      containerFee(containers)
+      containerFee(containers) + deliveryFeeOf(delivery)
     ).total,
-    [lines, pwd.enabled, containers]
+    [lines, pwd.enabled, containers, delivery]
   );
 
   const itemCount = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines]);
@@ -74,6 +78,8 @@ export default function POSView() {
     setPendingTable(null);
     setCart({});
     setContainers({});
+    setDelivery(null);
+    setShowDelivery(false);
     setCustomerName("");
     setPwd(NO_PWD);
     setPayTiming("now");
@@ -97,10 +103,24 @@ export default function POSView() {
     setStep("menu");
   }
   function pickNoTable(type) {
+    if (type === "delivery") {
+      setShowDelivery(true); // details come first, then the menu
+      return;
+    }
     setMode(type);
     setTable(null);
     setGuests(null);
     setStep("menu");
+  }
+
+  function confirmDelivery(details) {
+    setDelivery(details);
+    setCustomerName(details.name);
+    setMode("delivery");
+    setTable(null);
+    setGuests(null);
+    setStep("menu");
+    setShowDelivery(false);
   }
 
   // Cart edits
@@ -165,6 +185,12 @@ export default function POSView() {
         ...(pwd.enabled && l.pwd ? { pwd: true } : {}),
       })),
       ...(v.customerName ? { customer_name: v.customerName } : {}),
+      ...(mode === "delivery" && delivery
+        ? {
+            ...(delivery.name.trim() ? { customer_name: delivery.name.trim() } : {}),
+            delivery: deliveryPayload(delivery),
+          }
+        : {}),
       ...(Object.keys(containers).length
         ? { containers: Object.entries(containers).map(([code, quantity]) => ({ code, quantity })) }
         : {}),
@@ -233,6 +259,8 @@ export default function POSView() {
                 onNoteChange={handleNote}
                 onTogglePwd={handleTogglePwd}
                 containers={containers}
+                delivery={delivery}
+                onEditDelivery={() => setShowDelivery(true)}
                 onContainerChange={handleContainer}
                 customerName={customerName}
                 onCustomerName={setCustomerName}
@@ -259,6 +287,10 @@ export default function POSView() {
             </button>
           )}
         </>
+      )}
+
+      {showDelivery && (
+        <DeliveryDetailsModal initial={delivery} onSubmit={confirmDelivery} onClose={() => setShowDelivery(false)} />
       )}
 
       {pendingTable && <GuestsModal table={pendingTable} onSubmit={confirmGuests} onClose={() => setPendingTable(null)} />}

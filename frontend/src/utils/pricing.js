@@ -61,3 +61,6 @@ export function addFee(totals, fee) {
     total: round2(totals.total + fee),
   };
 }
+
+export const deliveryFeeOf = (d) =>
+  d && d.fulfilment === "delivery" ? round2(Number(d.fee) || 0) : 0;

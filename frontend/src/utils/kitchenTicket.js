@@ -1,4 +1,5 @@
 import { formatOrderNumber, formatPeso, ORDER_TYPE_LABELS } from "./format";
+import { formatSavedAddress } from "../validation/delivery";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const timeFmt = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
@@ -7,6 +8,12 @@ export function printKitchenTicket(order) {
   const where = order.table_number ? `Table ${order.table_number}` : (ORDER_TYPE_LABELS[order.order_type] ?? order.order_type);
   const items = (order.items ?? []).map((i) =>
     `<li><b>${esc(i.quantity)}×</b> ${esc(i.item_name)}${i.note ? `<div class="n">Note: ${esc(i.note)}</div>` : ""}</li>`).join("");
+  const d = order.delivery;
+  const deliveryHtml = d ? `<div class="sec"><h2>${d.fulfilment === "delivery" ? "Delivery" : "Pickup"}</h2>
+    <div><b>${esc(timeFmt.format(new Date(d.requested_at)))}</b></div>
+    ${order.customer_name ? `<div>${esc(order.customer_name)}</div>` : ""}<div>${esc(d.phone)}</div>
+    ${d.fulfilment === "delivery" ? `<div>${esc(formatSavedAddress(d))}</div>` : ""}
+  </div>` : "";
   const boxes = (order.containers ?? []).map((c) => `<li><b>${esc(c.quantity)}×</b> Container ${esc(c.label)}</li>`).join("");
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Kitchen ${esc(formatOrderNumber(order.transaction_id))}</title>

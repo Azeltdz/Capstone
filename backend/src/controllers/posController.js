@@ -13,7 +13,7 @@ async function placeOrder(req, res, next) {
   try {
     const {
       table_id, order_type, payment_method, payment_status, items, customer_name, guest_count, pwd, 
-      amount_tendered, payment_reference, proof_method, containers, join_table,
+      amount_tendered, payment_reference, delivery, proof_method, containers, join_table,
     } = req.body;
 
     const branch_id = req.user.role === 'cashier' ? req.user.branch_id : req.body.branch_id;
@@ -26,7 +26,7 @@ async function placeOrder(req, res, next) {
     const order = await createOrderWithItems({
       branch_id, cashier_id: req.user.user_id, table_id, order_type, payment_method,
       payment_status: payment_status || 'paid',
-      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, proof_method, containers, join_table,
+      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, delivery, proof_method, containers, join_table,
     });
 
     res.status(201).json({ message: 'Order placed', order });
@@ -114,6 +114,10 @@ async function getReceipt(req, res, next) {
           item_id: i.item_id, item_name: i.item_name, quantity: i.quantity,
           unit_price: Number(i.unit_price), subtotal: Number(i.subtotal), note: i.note ?? null,
         })),
+        ...(Number(order.delivery_fee) > 0 ? [{
+          item_id: 'delivery-fee', item_name: 'Delivery fee', quantity: 1,
+          unit_price: Number(order.delivery_fee), subtotal: Number(order.delivery_fee), note: null,
+        }] : []),
         ...(order.containers ?? []).map((c) => ({
           item_id: `container-${c.size_code}`, item_name: `Container ${c.label}`, quantity: c.quantity,
           unit_price: Number(c.unit_price), subtotal: Math.round(Number(c.unit_price) * c.quantity * 100) / 100, note: null,

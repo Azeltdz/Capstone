@@ -23,9 +23,14 @@ function addFee(totals, fee) {
   };
 }
 
+const toLocalPhone = (p) => {
+  const digits = String(p ?? '').replace(/\D/g, '');
+  return digits.startsWith('63') ? `0${digits.slice(2)}` : digits;
+};
+
 async function createOrderWithItems({
   branch_id, cashier_id, table_id, order_type, payment_method, payment_status = 'paid',
-  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, proof_method, containers, join_table,
+  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, proof_method, containers, join_table, delivery
 }) {
   const isPaid = payment_status === 'paid';
   const client = await pool.connect();
@@ -96,7 +101,9 @@ async function createOrderWithItems({
       });
     }
     const containerFee = round2(containerRows.reduce((sum, c) => sum + c.unit_price * c.quantity, 0));
-    const totals = addFee(baseTotals, containerFee);
+    const isDeliveryOrder = order_type === 'delivery' && delivery;
+    const deliveryFee = isDeliveryOrder && delivery.fulfilment === 'delivery' ? round2(Number(delivery.delivery_fee) || 0) : 0;
+    const totals = addFee(baseTotals, round2(containerFee + deliveryFee));
     const total_amount = totals.total;
     // Cash handed over (cash only). The change is worked out from this and never stored.
     const tendered = isPaid && payment_method === 'cash' && amount_tendered != null ? round2(Number(amount_tendered)) : null;
@@ -185,8 +192,8 @@ async function createOrderWithItems({
       `INSERT INTO transactions
           (branch_id, cashier_id, table_id, order_type, status, order_status, total_amount, payment_method,
             customer_name, guest_count, subtotal_amount, vatable_sales, vat_amount, vat_exempt_sales,
-            pwd_discount, pwd_name, pwd_id_number, paid_at, amount_tendered, payment_reference, container_fee, transaction_at)
-        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, NOW())
+            pwd_discount, pwd_name, pwd_id_number, paid_at, amount_tendered, payment_reference, container_fee, delivery_fee, transaction_at)
+        VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW())
        RETURNING *`,
       [
         branch_id, cashier_id, order_type === 'dine-in' ? table_id : null, order_type,
@@ -194,7 +201,7 @@ async function createOrderWithItems({
         customer_name || null, guest_count || null,
         totals.subtotal, totals.vatableSales, totals.vatAmount, totals.vatExemptSales,
         totals.pwdDiscount, pwdName, pwdId,
-        isPaid ? new Date() : null, tendered, reference, containerFee,
+        isPaid ? new Date() : null, tendered, reference, containerFee, deliveryFee,
       ]
     );
 
@@ -227,6 +234,22 @@ async function createOrderWithItems({
       );
     }
 
+    let deliveryRow = null;
+    if (isDeliveryOrder) {
+      const d = delivery;
+      const isDel = d.fulfilment === 'delivery';
+      const { rows: [saved] } = await client.query(
+        `INSERT INTO delivery_details
+            (transaction_id, fulfilment, phone, email, province, city_municipality, barangay, street, zip_code, requested_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+        [tx.transaction_id, d.fulfilment, toLocalPhone(d.phone), d.email?.trim() || null,
+          isDel ? d.province : null, isDel ? d.city_municipality.trim() : null,
+          isDel ? d.barangay.trim() : null, isDel ? d.street.trim() : null,
+          isDel ? d.zip_code : null, new Date(d.requested_at)]
+      );
+      deliveryRow = saved;
+    }
+
     if (deductions.length) {
       await client.query(
         `INSERT INTO inventory_movements
@@ -245,7 +268,9 @@ async function createOrderWithItems({
       total_amount,
       table_number,
       items: lines,
-      containers: containerRows, 
+      containers: containerRows,
+      delivery: deliveryRow,
+      delivery_fee: deliveryFee,
       container_fee: containerFee,
       payment_status: tx.status,
       subtotal_amount: totals.subtotal,
@@ -323,7 +348,8 @@ async function getOrderById(id) {
                       ) ORDER BY c.size_code)
               FROM transaction_containers c
               WHERE c.transaction_id = t.transaction_id
-            ), '[]'::json) AS containers
+            ), '[]'::json) AS containers,
+            (SELECT row_to_json(dd) FROM delivery_details dd WHERE dd.transaction_id = t.transaction_id) AS delivery
       FROM transactions t
       JOIN users u ON u.user_id = t.cashier_id
       JOIN branches b ON b.branch_id = t.branch_id

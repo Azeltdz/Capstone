@@ -12,6 +12,7 @@ import { calcChange } from "../../utils/pricing";
 import { formatGcashRef } from "../../validation/gcash";
 import Pagination from "../../components/Pagination";
 import AddExpenseModal from "../../components/expenses/AddExpenseModal";
+import { formatPhone, formatSavedAddress } from "../../validation/delivery";
 
 const TYPE_META = {
   "dine-in": { Icon: UtensilsCrossed, label: "Dine-in" },
@@ -149,6 +150,33 @@ function OrderDetailsModal({ orderId, onClose }) {
                 )}
               </dl>
 
+              {order.delivery && (
+                <section className="order-delivery" aria-label={order.delivery.fulfilment === "delivery" ? "Delivery details" : "Pickup details"}>
+                  <h4 className="order-delivery__title">
+                    {order.delivery.fulfilment === "delivery"
+                      ? <><Bike size={16} aria-hidden="true" /> Delivery</>
+                      : <><ShoppingBag size={16} aria-hidden="true" /> Pickup</>}
+                  </h4>
+                  <dl className="order-facts">
+                    <div>
+                      <dt>{order.delivery.fulfilment === "delivery" ? "Deliver at" : "Pickup at"}</dt>
+                      <dd>{format(new Date(order.delivery.requested_at), "MMM d, yyyy · h:mm a")}</dd>
+                    </div>
+                    <div>
+                      <dt>Phone</dt>
+                      <dd><a href={`tel:${order.delivery.phone}`}>{formatPhone(order.delivery.phone)}</a></dd>
+                    </div>
+                    {order.delivery.email && <div><dt>Email</dt><dd>{order.delivery.email}</dd></div>}
+                    {order.delivery.fulfilment === "delivery" && (
+                      <div className="order-delivery__wide">
+                        <dt>Address</dt>
+                        <dd>{formatSavedAddress(order.delivery)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+              )}
+
               <ul className="table-modal__items">
                 {order.items.map((it) => (
                   <li className="table-modal__item" key={it.tx_item_id}>
@@ -165,6 +193,12 @@ function OrderDetailsModal({ orderId, onClose }) {
               </ul>
 
               <div className="table-modal__totals">
+                {Number(order.delivery_fee) > 0 && (
+                  <p className="table-modal__line">
+                    <span>Delivery fee</span>
+                    <span>{formatPeso(order.delivery_fee)}</span>
+                  </p>
+                )}
                 {Number(order.pwd_discount) > 0 && (
                   <p className="table-modal__line">
                     <span>

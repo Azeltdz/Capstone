@@ -29,6 +29,44 @@ const listOrdersRules = [
 
 const orderIdRule = [param('id').isInt({ min: 1, max: MAX_ID }).withMessage('Invalid order'), validate];
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PH_PHONE = /^(09|\+?639)\d{9}$/;
+const DELIVERY_PROVINCES = ['Batangas', 'Cavite', 'Laguna', 'Quezon', 'Rizal', 'Metro Manila (NCR)'];
+const plainText = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max && SAFE_TEXT.test(v);
+
+function checkDelivery(d, { req }) {
+  if (req.body.order_type !== 'delivery') {
+    if (d !== undefined && d !== null) throw new Error('delivery is only for delivery orders');
+    return true;
+  }
+  if (!d || typeof d !== 'object') throw new Error('Delivery details are required');
+  if (!['delivery', 'pickup'].includes(d.fulfilment)) throw new Error('Choose delivery or pickup');
+  // The customer name is optional. The customer_name rule above checks it when it is given.
+  if (!PH_PHONE.test(String(d.phone ?? '').replace(/[\s-]/g, ''))) throw new Error('Enter a valid Philippine mobile number');
+  if (d.email) {
+    if (typeof d.email !== 'string' || d.email.length > 120 || !EMAIL.test(d.email)) throw new Error('Enter a valid email address');
+  }
+  if (d.fulfilment === 'delivery') {
+    if (!DELIVERY_PROVINCES.includes(d.province)) throw new Error('Choose a province from the list');
+    if (!plainText(d.city_municipality, 100)) throw new Error('Choose a city or municipality');
+    if (!plainText(d.barangay, 120)) throw new Error('Choose a barangay');
+    if (!plainText(d.street, 120)) throw new Error('Enter the house no., street or building');
+    if (!/^\d{4}$/.test(String(d.zip_code ?? ''))) throw new Error('Zip code must be 4 digits');
+    const fee = d.delivery_fee;
+    if (typeof fee !== 'number' || !Number.isFinite(fee) || fee < 0 || fee > 99999.99 ||
+        Math.abs(fee * 100 - Math.round(fee * 100)) > 1e-6) {
+      throw new Error('Delivery fee must be a peso amount from 0 to 99,999.99');
+    }
+  } else if (d.delivery_fee) {
+    throw new Error('Pickup orders have no delivery fee');
+  }
+  const when = Date.parse(d.requested_at);
+  if (!Number.isFinite(when)) throw new Error('Choose a delivery or pickup time');
+  if (when < Date.now() - 5 * 60 * 1000) throw new Error("The time can't be in the past");
+  if (when > Date.now() + 30 * 24 * 60 * 60 * 1000) throw new Error('The time must be within the next 30 days');
+  return true;
+}
+
 const placeOrderRules = [
   body('order_type').isIn(['dine-in', 'take-out', 'delivery']).withMessage('Invalid order_type'),
   // Optional so older clients and tests that only send payment_method still work (default: paid).
@@ -90,6 +128,7 @@ const placeOrderRules = [
     if (new Set(codes).size !== codes.length) throw new Error('Each container size can only appear once');
     return true;
   }),
+  body('delivery').custom(checkDelivery),
   // PWD details are optional. If given they must look sane.
   body('pwd').optional({ nullable: true }).isObject().withMessage('pwd must be an object'),
   body('pwd.name').optional({ values: 'falsy' }).isString().withMessage('PWD name must be text')

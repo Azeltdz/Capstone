@@ -1,12 +1,13 @@
 import { useId, useMemo, useState } from "react";
 import {
-  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet, Package, ChevronDown, X
+  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, 
+  UtensilsCrossed, Users, Wallet, Package, ChevronDown, X, Pencil
 } from "lucide-react";
 import MenuImage from "../../../components/MenuImage";
 import { formatPeso } from "../../../utils/format";
 import { LIMITS } from "../../../validation/orderSchemas";
 import { CONTAINERS } from "../../../constants/containers";
-import { addFee, calcOrderTotals, containerFee } from "../../../utils/pricing";
+import { addFee, calcOrderTotals, containerFee, deliveryFeeOf } from "../../../utils/pricing";
 
 const TYPE_META = {
   "dine-in": { Icon: UtensilsCrossed, label: "Dine-in" },
@@ -123,7 +124,7 @@ function CartLine({ line, pwdOn, onQtyChange, onNoteChange, onTogglePwd }) {
 }
 
 export default function CartPanel({
-  mode, table, guests, cart, onQtyChange, onNoteChange, onTogglePwd, containers, onContainerChange,
+  mode, table, guests, cart, onQtyChange, onNoteChange, onTogglePwd, containers, onContainerChange, delivery, onEditDelivery,
   customerName, onCustomerName, pwd, onPwdChange, payTiming, onPayTimingChange,
   errors, submitted, onSubmit, onCancel, isPlacing, 
 }) {
@@ -134,8 +135,9 @@ export default function CartPanel({
   const itemCount = lines.reduce((s, l) => s + l.qty, 0);
   const [addonsOpen, setAddonsOpen] = useState(false);
   const fee = containerFee(containers);
+  const shipFee = deliveryFeeOf(delivery);
   const totals = useMemo(
-    () => addFee(calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))), fee),
+    () => addFee(calcOrderTotals(lines.map((l) => ({ price: l.price, qty: l.qty, pwd: pwd.enabled && l.pwd }))), fee + shipFee),
     [lines, pwd.enabled, fee]
   );
   const { Icon: TypeIcon, label: typeLabel } = TYPE_META[mode] ?? TYPE_META["take-out"];
@@ -151,7 +153,12 @@ export default function CartPanel({
 
       <div className="cart__body">
         {/* Read-only: to change these, use Back on the menu */}
-        <ul className="cart-context" aria-label="Order details">
+        {mode === "delivery" && (
+          <button type="button" className="cart-edit-delivery" onClick={onEditDelivery}>
+            <Pencil size={16} aria-hidden="true" /> Edit Delivery
+          </button>
+        )}
+        <ul className="cart-context" aria-label="Order details" hidden={mode === "delivery"}>
           <li className="cart-context__item"><TypeIcon size={16} aria-hidden="true" /> {typeLabel}</li>
           {mode === "dine-in" && table && (
             <>
@@ -161,7 +168,7 @@ export default function CartPanel({
           )}
         </ul>
 
-        <div className="cart-field">
+        <div className="cart-field" hidden={mode === "delivery"}>
           <label className="cart-field__label" htmlFor={nameId}>
             Customer name
             <span className="cart-field__hint">Optional</span>
@@ -307,6 +314,7 @@ export default function CartPanel({
             </>
           )}
           {fee > 0 && <p className="cart-summary__row"><span>Containers</span><span>{formatPeso(fee)}</span></p>}
+          {shipFee > 0 && <p className="cart-summary__row"><span>Delivery fee</span><span>{formatPeso(shipFee)}</span></p>}
           {totals.vatAmount > 0 && (
             <p className="cart-summary__row"><span>VAT 12% included</span><span>{formatPeso(totals.vatAmount)}</span></p>
           )}
