@@ -1,4 +1,4 @@
-// src/pages/owner/AIAnalyticsView.jsx
+// src/pages/owner/AnalyticsView.jsx
 import { useEffect, useMemo, useState } from "react";
 import { Bar } from "react-chartjs-2";
 import {
@@ -17,13 +17,13 @@ import Pagination from "../../components/Pagination";
 import { useBranches } from "../../hooks/useBranches";
 import { useTrends, useProcurement, useBranchAnomalies, useRefreshForecasts, useAllocation } from "../../hooks/useAnalytics";
 import { useRecordTransfer, useTransferHistory } from "../../hooks/useTransfers";
+import { buildBranchColors } from "../../utils/branchColors";
 
 ChartJS.register(CategoryScale, LinearScale, BarController, LineController, BarElement, LineElement, PointElement, Tooltip, Legend);
 ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
-const COLOR_SELECTED = "#f59e0b"; // the day the owner clicked
-const COLOR_HIGH = "#3b82f6";     // above the moving average
-const COLOR_NORMAL = "#1e3a5f";
+const COLOR_SELECTED = "#E9A23B"; // the day the owner clicked
+const COLOR_DEFAULT = "#fc620e";  // used when "All branches" is selected
 const COLOR_AVG_LINE = "#d97706";
 const GRID = "#e2e5ea";
 const MUTED = "#6b7280";
@@ -87,7 +87,7 @@ function PanelTitle({ icon: Icon, tone = "navy", id, children }) {
   );
 }
 
-export default function AIAnalyticsView() {
+export default function AnalyticsView() {
   const [branchId, setBranchId] = useState("all");
   const [itemId, setItemId] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
@@ -103,6 +103,8 @@ export default function AIAnalyticsView() {
 
   const { data: branches = [] } = useBranches();
   const activeBranches = useMemo(() => branches.filter((b) => b.is_active), [branches]);
+  const branchColors = useMemo(() => buildBranchColors(branches), [branches]);
+  const barColor = (scope != null && branchColors.get(scope)) || COLOR_DEFAULT;
 
   const trends = useTrends(scope);
   const procurement = useProcurement(scope);
@@ -164,8 +166,10 @@ export default function AIAnalyticsView() {
             label: "Daily sales",
             data: selected.series.map((s) => s.quantity),
             backgroundColor: selected.series.map((s, i) =>
-              i === selectedDay ? COLOR_SELECTED : s.quantity > avg ? COLOR_HIGH : COLOR_NORMAL
+              i === selectedDay ? COLOR_SELECTED : s.quantity > avg ? barColor : `${barColor}80`
             ),
+            borderColor: "#111827",
+            borderWidth: selected.series.map((_, i) => (i === selectedDay ? 2 : 0)),
             borderRadius: 4,
             maxBarThickness: 36,
             order: 2,

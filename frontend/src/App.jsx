@@ -17,7 +17,7 @@ import TransactionsView from "./pages/owner/TransactionsView";
 import InventoryView from "./pages/owner/InventoryView";
 import MenuView from "./pages/owner/MenuView";
 import FoodCostingView from "./pages/owner/FoodCostingView";
-import AIAnalyticsView from "./pages/owner/AIAnalyticsView";
+import AnalyticsView from "./pages/owner/AnalyticsView";
 import StaffView from "./pages/owner/StaffView";
 import BranchesView from "./pages/owner/BranchesView";
 import SettingsView from "./pages/owner/SettingsView";
@@ -57,7 +57,7 @@ export default function App() {
             <Route path="inventory" element={<InventoryView />} />
             <Route path="menu" element={<MenuView />} />
             <Route path="food-costing" element={<FoodCostingView />} />
-            <Route path="analytics" element={<AIAnalyticsView />} />
+            <Route path="analytics" element={<AnalyticsView />} />
             <Route path="staff" element={<StaffView />} />
             <Route path="branches" element={<BranchesView />} />
             <Route path="settings" element={<SettingsView />} />

@@ -13,6 +13,10 @@ import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 import StatCard from "../../components/StatCard";
 import { useModal } from "../../hooks/useModal";
 import { useDashboard, useBranchComparison } from "../../hooks/useAnalytics";
+import { useBranches } from "../../hooks/useBranches";
+import { useMenuItems } from "../../hooks/useMenuItems";
+import { buildBranchColors } from "../../utils/branchColors";
+import { imageSrc } from "../../utils/image";
 import { formatPeso, formatPesoWhole, manilaToday } from "../../utils/format";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
@@ -27,7 +31,6 @@ const COLORS = {
   textSecondary: "#6b7280",
 };
 
-const BRANCH_COLORS = [COLORS.primary, COLORS.secondary, COLORS.purple, COLORS.orange];
 const withAlpha = (hex, alpha) => `${hex}${alpha}`;
 
 const MAX_LIST = 10;       // rows in the View more dialogs
@@ -122,11 +125,21 @@ function dishTone(name) {
   return h;
 }
 
-function DishThumb({ name, large = false }) {
+function DishThumb({ name, url, large = false }) {
+  const src = imageSrc(url);
+  const [failed, setFailed] = useState(null);
+  const showPhoto = src && failed !== src;
   const Icon = dishIcon(name);
   return (
-    <span className={`dish-thumb dish-thumb--${dishTone(name)}${large ? " dish-thumb--lg" : ""}`} aria-hidden="true">
-      <Icon size={large ? 24 : 20} />
+    <span
+      className={`dish-thumb ${showPhoto ? "dish-thumb--photo" : `dish-thumb--${dishTone(name)}`}${large ? " dish-thumb--lg" : ""}`}
+      aria-hidden="true"
+    >
+      {showPhoto ? (
+        <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(src)} />
+      ) : (
+        <Icon size={large ? 24 : 20} />
+      )}
     </span>
   );
 }
@@ -165,7 +178,7 @@ function DishList({ items, tone = "green", max, empty = "No sales in this period
         const pct = top > 0 && i.amount > 0 ? Math.max(4, Math.min(100, Math.round((i.amount / top) * 100))) : 0;
         return (
           <li className="dish-list__item" key={i.id}>
-            <DishThumb name={i.name} />
+            <DishThumb name={i.name} url={i.image} />
             <div className="dish-list__body">
               <span className="dish-list__name" title={i.name}>{i.name}</span>
               <span className={`dish-list__bar dish-list__bar--${tone}`} style={{ "--pct": `${pct}%` }} aria-hidden="true" />
@@ -184,7 +197,7 @@ function Spotlight({ tone, icon: Icon, label, item }) {
       <h4 className="spotlight__label"><Icon size={16} aria-hidden="true" /> {label}</h4>
       {item ? (
         <div className="spotlight__body">
-          <DishThumb name={item.name} large />
+          <DishThumb name={item.name} url={item.image} large />
           <div className="spotlight__text">
             <span className="spotlight__name" title={item.name}>{item.name}</span>
             <span className="spotlight__value">{item.label}</span>
@@ -263,6 +276,11 @@ export default function DashboardView() {
 
   const { data, error, isLoading, isFetching, isPlaceholderData, refetch, dataUpdatedAt } = useDashboard(queryRange);
   const comparison = useBranchComparison(range);
+  const { data: menuItems = [] } = useMenuItems();
+  const imageById = useMemo(() => new Map(menuItems.map((m) => [m.item_id, m.image_url])), [menuItems]);
+
+  const { data: allBranches = [] } = useBranches();
+  const branchColors = useMemo(() => buildBranchColors(allBranches), [allBranches]);
 
   const branches = useMemo(() => data?.branches ?? [], [data]);
 
@@ -312,8 +330,8 @@ export default function DashboardView() {
     return [...byItem.values()]
       .sort((a, b) => b.sold - a.sold)
       .slice(0, MAX_LIST)
-      .map((i) => ({ id: i.id, name: i.name, amount: i.sold, label: `${i.sold} sold` }));
-  }, [data, visibleIds]);
+      .map((i) => ({ id: i.id, name: i.name, image: imageById.get(i.id), amount: i.sold, label: `${i.sold} sold` }));
+  }, [data, visibleIds, imageById]);
 
   // Unpaid (pay-later) bills still to collect. They are not counted as sales.
   const unpaid = useMemo(
@@ -336,13 +354,19 @@ export default function DashboardView() {
     for (const item of data?.active_items ?? []) {
       if (!sold.has(item.item_id)) sold.set(item.item_id, { id: item.item_id, name: item.item_name, qty: 0 });
     }
-    const toRow = (i) => ({ id: i.id, name: i.name, amount: i.qty, label: i.qty === 0 ? "No sales" : `${i.qty} sold` });
+    const toRow = (i) => ({
+      id: i.id,
+      name: i.name,
+      image: imageById.get(i.id),
+      amount: i.qty,
+      label: i.qty === 0 ? "No sales" : `${i.qty} sold`,
+    });
     const ranked = [...sold.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name));
     return {
       bestList: ranked.filter((i) => i.qty > 0).slice(0, MAX_LIST).map(toRow),
       leastList: [...ranked].reverse().slice(0, MAX_LIST).map(toRow),
     };
-  }, [data, visibleIds]);
+  }, [data, visibleIds, imageById]);
   const bestMax = bestList[0]?.amount ?? 0;
 
   // Branch pace anomalies first, then reorder advice, then "demand falling" notes.
@@ -380,8 +404,8 @@ export default function DashboardView() {
           {
             label: "Sales",
             data: branches.map((b) => b.sales_today),
-            backgroundColor: branches.map((b, i) => {
-              const base = BRANCH_COLORS[i % BRANCH_COLORS.length];
+            backgroundColor: branches.map((b) => {
+              const base = branchColors.get(b.branch_id) ?? COLORS.navy;
               if (!activeId) return base;
               return b.branch_id === activeId ? base : withAlpha(base, "33");
             }),
@@ -413,7 +437,7 @@ export default function DashboardView() {
         },
       },
     };
-  }, [branches, activeId, toggleBranch]);
+  }, [branches, activeId, toggleBranch, branchColors]);
 
   if (isLoading) return <DashboardSkeleton />;
 
