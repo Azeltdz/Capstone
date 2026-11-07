@@ -31,28 +31,7 @@ app.set('trust proxy', 1);
 
 // Middlewares
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-console.log("CLIENT URL:", config.clientUrl);
-console.log("ALLOWED ORIGINS:", allowedOrigins);
-const allowedOrigins = (config.clientUrl || '')
-  .split(',')
-  .map((origin) => origin.trim().replace(/\/$/, ''))
-  .filter(Boolean);
-
-app.use(cors({
-  origin: (origin, callback) => {
-  console.log("CLIENT URL:", config.clientUrl);
-  console.log("ALLOWED ORIGINS:", allowedOrigins);
-    if (!origin || allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-
-    return callback(new Error('Not allowed by CORS'));
-  },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-  credentials: true,
-  optionsSuccessStatus: 204,
-}));
+app.use(cors({ origin: config.clientUrl.split(',').map((o) => o.trim()).filter(Boolean) }));
 
 app.use(express.json());
 
