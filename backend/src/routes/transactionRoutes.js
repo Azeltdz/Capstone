@@ -10,6 +10,7 @@ router.use(protect, requireRole('owner'), transactionQueryRules);
 router.get('/', c.list);
 router.get('/summary', c.summary);
 router.get('/trend', c.trend);
+router.get('/report', c.report);
 router.get('/export', c.exportCsv);
 
 module.exports = router;

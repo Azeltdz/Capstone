@@ -18,6 +18,7 @@ import TrendChart from "./transactions/TrendChart";
 import TransactionsTable from "./transactions/TransactionsTable";
 import TransactionModal from "./transactions/TransactionModal";
 import ExportConfirmModal from "./transactions/ExportConfirmModal";
+import SummaryModal from "./transactions/SummaryModal";
 import AddExpenseModal from "../../components/expenses/AddExpenseModal";
 
 const PERIOD_OPTIONS = [
@@ -88,6 +89,7 @@ export default function TransactionsView() {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [showExport, setShowExport] = useState(false);
   const [showExpense, setShowExpense] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const today = manilaToday();
   const [customOpen, setCustomOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState(today);
@@ -180,6 +182,13 @@ export default function TransactionsView() {
   const branchLabel =
     branchId === "all" ? "All branches" : branches.find((b) => String(b.branch_id) === branchId)?.branch_name ?? "";
   const s = summary.data;
+  const reportBase = { branchId: filters.branchId };
+  const reportFilterParams = {
+    period: scope.period,
+    ...(scope.from ? { from: scope.from, to: scope.to } : {}),
+    ...reportBase,
+  };
+  const reportTodayParams = { period: "today", ...reportBase };
   const total = list.data?.total ?? 0;
 
   return (
@@ -408,8 +417,7 @@ export default function TransactionsView() {
               </select>
             </label>
 
-            {/* No action yet. Wire an onClick here when the summary is built. */}
-            <button type="button" className="ui-btn">
+            <button type="button" className="ui-btn" onClick={() => setShowSummary(true)}>
               <FileText size={16} aria-hidden="true" /> Summary
             </button>
 
@@ -455,11 +463,22 @@ export default function TransactionsView() {
           onConfirm={handleExport}
         />
       )}
+      
       {showExpense && (
         <AddExpenseModal
           branches={activeBranches}
           defaultBranchId={activeBranches.some((b) => String(b.branch_id) === branchId) ? branchId : undefined}
           onClose={() => setShowExpense(false)}
+        />
+      )}
+
+      {showSummary && (
+        <SummaryModal
+          filterParams={reportFilterParams}
+          todayParams={reportTodayParams}
+          filterLabel={periodLabel}
+          branchLabel={branchLabel}
+          onClose={() => setShowSummary(false)}
         />
       )}
     </div>

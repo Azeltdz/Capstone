@@ -158,4 +158,151 @@ async function getTrendRows(f) {
   return rows.map((r) => ({ branch_id: r.branch_id, bucket: r.bucket, total: money(r.total) }));
 }
 
-module.exports = { EXPORT_LIMIT, countRows, fetchRows, listTransactions, getSummary, getTrendRows };
+// End-of-day style report for the same filters as the list (search is ignored).
+// Sales counts paid orders only; open bills are reported separately.
+async function getReport(f) {
+  const sales = buildWhere(f, { search: false });
+  const open = buildWhere(f, { search: false, status: 'unpaid' });
+
+  // Current recipe cost per serving. Items without a recipe are missing from this CTE (cost counted as 0).
+  const recipes = `WITH recipe AS (
+      SELECT b.item_id, SUM(b.quantity_per_unit * ing.unit_cost) AS unit_cost
+      FROM bill_of_materials b
+      JOIN ingredients ing ON ing.ingredient_id = b.ingredient_id
+      GROUP BY b.item_id
+    )`;
+
+  // Expenses follow the date range and branch, not the order type.
+  const ev = [f.from, f.to];
+  let expenseWhere = 'e.expense_date BETWEEN $1::date AND $2::date';
+  if (f.branchId) {
+    ev.push(f.branchId);
+    expenseWhere += ` AND e.branch_id = $${ev.length}`;
+  }
+
+  const [totals, payments, types, items, unpaid, expenseByCategory, expenseRows] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*) AS count,
+              COALESCE(SUM(t.total_amount), 0) AS net,
+              COALESCE(SUM(COALESCE(t.subtotal_amount, t.total_amount)), 0) AS gross,
+              COALESCE(SUM(t.pwd_discount), 0) AS pwd_discount,
+              COALESCE(SUM(t.vat_amount), 0) AS vat_amount,
+              COUNT(*) FILTER (WHERE t.pwd_discount > 0) AS pwd_orders
+        FROM transactions t WHERE ${sales.where}`,
+      sales.values
+    ),
+    pool.query(
+      `SELECT t.payment_method, COUNT(*) AS count, COALESCE(SUM(t.total_amount), 0) AS amount
+        FROM transactions t WHERE ${sales.where}
+        GROUP BY t.payment_method ORDER BY amount DESC`,
+      sales.values
+    ),
+    pool.query(
+      `SELECT t.order_type, COUNT(*) AS count, COALESCE(SUM(t.total_amount), 0) AS amount
+        FROM transactions t WHERE ${sales.where}
+        GROUP BY t.order_type`,
+      sales.values
+    ),
+    pool.query(
+      `${recipes}
+        SELECT ti.item_id, mi.item_name, mi.category,
+              SUM(ti.quantity) AS qty,
+              COALESCE(SUM(ti.subtotal), 0) AS amount,
+              COALESCE(MAX(r.unit_cost), 0) * SUM(ti.quantity) AS cost,
+              BOOL_OR(r.item_id IS NULL) AS no_recipe
+        FROM transaction_items ti
+        JOIN transactions t ON t.transaction_id = ti.transaction_id
+        JOIN menu_items mi ON mi.item_id = ti.item_id
+        LEFT JOIN recipe r ON r.item_id = ti.item_id
+        WHERE ${sales.where}
+        GROUP BY ti.item_id, mi.item_name, mi.category
+        ORDER BY qty DESC, mi.item_name ASC`,
+      sales.values
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS count, COALESCE(SUM(t.total_amount), 0) AS amount
+        FROM transactions t WHERE ${open.where}`,
+      open.values
+    ),
+    pool.query(
+      `SELECT e.category, COUNT(*) AS count, COALESCE(SUM(e.amount), 0) AS amount
+        FROM expenses e WHERE ${expenseWhere}
+        GROUP BY e.category ORDER BY amount DESC`,
+      ev
+    ),
+    pool.query(
+      `SELECT e.description, e.category, e.amount,
+              to_char(e.expense_date, 'YYYY-MM-DD') AS expense_date, b.branch_name
+        FROM expenses e
+        JOIN branches b ON b.branch_id = e.branch_id
+        WHERE ${expenseWhere}
+        ORDER BY e.expense_date DESC, e.created_at DESC
+        LIMIT 100`,
+      ev
+    ),
+  ]);
+
+  const t = totals.rows[0];
+  const gross = money(t.gross);
+  const net = money(t.net);
+  const pwdDiscount = money(t.pwd_discount);
+  const count = Number(t.count);
+
+  const itemRows = items.rows.map((r) => ({
+    item_id: r.item_id,
+    item_name: r.item_name,
+    category: r.category,
+    quantity: Number(r.qty),
+    amount: money(r.amount),
+    cost: money(r.cost),
+    no_recipe: r.no_recipe,
+  }));
+  const cogs = money(itemRows.reduce((s, i) => s + i.cost, 0));
+  const expenseTotal = money(expenseByCategory.rows.reduce((s, r) => s + Number(r.amount), 0));
+
+  return {
+    branch_id: f.branchId,
+    generated_at: new Date().toISOString(),
+    sales: {
+      gross,
+      item_discounts: Math.max(0, money(gross - net)),
+      net,
+      count,
+      avg_order_value: count ? money(net / count) : 0,
+      unpaid_count: Number(unpaid.rows[0].count),
+      unpaid_amount: money(unpaid.rows[0].amount),
+    },
+    payments: payments.rows.map((r) => ({ method: r.payment_method, count: Number(r.count), amount: money(r.amount) })),
+    order_types: types.rows.map((r) => ({ type: r.order_type, count: Number(r.count), amount: money(r.amount) })),
+    adjustments: {
+      pwd_discount: pwdDiscount,
+      pwd_orders: Number(t.pwd_orders),
+      vat_exemption: Math.max(0, money(gross - net - pwdDiscount)),
+      voided: null, // void / cancel isn't built yet
+    },
+    profit: {
+      sales: net,
+      cogs,
+      gross_profit: money(net - cogs),
+      expenses: expenseTotal,
+      net_profit: money(net - cogs - expenseTotal),
+      vat_included: money(t.vat_amount),
+      items_without_recipe: itemRows.filter((i) => i.no_recipe).length,
+    },
+    expenses: {
+      total: expenseTotal,
+      count: expenseByCategory.rows.reduce((s, r) => s + Number(r.count), 0),
+      by_category: expenseByCategory.rows.map((r) => ({ category: r.category, count: Number(r.count), amount: money(r.amount) })),
+      rows: expenseRows.rows.map((r) => ({
+        description: r.description,
+        category: r.category,
+        amount: money(r.amount),
+        expense_date: r.expense_date,
+        branch_name: r.branch_name,
+      })),
+    },
+    items: itemRows,
+  };
+}
+
+module.exports = { EXPORT_LIMIT, countRows, fetchRows, listTransactions, getSummary, getTrendRows, getReport };

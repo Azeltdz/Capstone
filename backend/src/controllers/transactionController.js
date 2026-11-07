@@ -141,4 +141,11 @@ async function exportCsv(req, res, next) {
   } catch (err) { next(err); }
 }
 
-module.exports = { list, summary, trend, exportCsv };
+async function report(req, res, next) {
+  try {
+    const f = parseFilters(req.query);
+    res.json({ period: f.period, from: f.from, to: f.to, ...(await model.getReport(f)) });
+  } catch (err) { next(err); }
+}
+
+module.exports = { list, summary, trend, exportCsv, report };

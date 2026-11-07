@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
-  getTransactions, getTransactionSummary, getTransactionTrend, downloadTransactionsCsv,
+  getTransactions, getTransactionSummary, getTransactionTrend, downloadTransactionsCsv,getTransactionReport
 } from "../api/transactions";
 
 const live = (params) => (params.period === "today" ? 60 * 1000 : false);
@@ -34,4 +34,13 @@ export function useTransactionTrend(params) {
 
 export function useExportTransactions() {
   return useMutation({ mutationFn: ({ params, filename }) => downloadTransactionsCsv(params, filename) });
+}
+
+export function useTransactionReport(params, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["transactions", "report", params],
+    queryFn: () => getTransactionReport(params),
+    enabled,
+    staleTime: 30 * 1000,
+  });
 }
