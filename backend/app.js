@@ -2,7 +2,6 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-// const cookieParser = require('cookie-parser');
 
 const authRoutes = require('./src/routes/authRoutes');
 const branchRoutes = require('./src/routes/branchRoutes');
@@ -32,11 +31,26 @@ app.set('trust proxy', 1);
 
 // Middlewares
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-// app.use(cors({ origin: config.clientUrl, credentials: true }));
-app.use(cors({ origin: config.clientUrl.split(',').map((o) => o.trim()).filter(Boolean) }));
+const allowedOrigins = (config.clientUrl || '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error('Not allowed by CORS'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+  optionsSuccessStatus: 204,
+}));
 
 app.use(express.json());
-// app.use(cookieParser());
 
 app.use(morgan('dev'));
 
@@ -45,7 +59,7 @@ app.get('/', (req, res) => {
   res.json({ message: "Hello!", status: 'ok' });
 });
 
-app.get('/api/health', async (req, res) => { // add before your routers
+app.get('/api/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
     res.json({ status: 'ok' });
