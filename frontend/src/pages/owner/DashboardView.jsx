@@ -19,7 +19,7 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
 ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
 const COLORS = {
-  primary: "#C9652B",
+  primary: "#fc620e",
   secondary: "#E9A23B",
   purple: "#7c5cbf",
   orange: "#b3600a",
@@ -573,7 +573,7 @@ export default function DashboardView() {
           />
           <StatCard
             icon={Receipt}
-            tone="orange"
+            tone="blue"
             label="Transactions"
             value={totals.tx}
             {...changeVsPrevious(totals.tx, totals.txPrev, prevLabel)}
@@ -589,7 +589,7 @@ export default function DashboardView() {
           />
           <StatCard
             icon={Flag}
-            tone="orange"
+            tone="secondary"
             label="Analytics flags"
             value={flagCount}
             change={flagCount ? `${pacePlaces} branch pace, ${reorders} reorder` : "No flags"}
@@ -598,7 +598,7 @@ export default function DashboardView() {
           />
           <StatCard
             icon={Wallet}
-            tone="orange"
+            tone="green"
             label="Unpaid bills"
             value={formatPeso(unpaid.amount)}
             change={unpaid.bills ? `${unpaid.bills} open · not counted as sales` : "No open bills"}

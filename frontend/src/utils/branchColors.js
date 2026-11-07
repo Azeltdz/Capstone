@@ -1,4 +1,11 @@
-const PALETTE = ["#1e3a5f", "#4a90d9", "#7c5cbf", "#b3600a", "#1e7a3e", "#a5308c"];
+const PALETTE = [
+  "#fc620e", // Primary Orange
+  "#E9A23B", // Secondary
+  "#2D9C78", // Teal Green
+  "#3B82F6", // Blue
+  "#D69E36", // Golden Yellow
+  "#D65A72", // Rose
+];
 
 export function buildBranchColors(branches = []) {
   const sorted = [...branches].sort((a, b) => a.branch_id - b.branch_id);

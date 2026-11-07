@@ -108,6 +108,8 @@ export default function StaffView() {
   const [editError, setEditError] = useState("");
 
   const [busyId, setBusyId] = useState(null);
+  const [confirmRow, setConfirmRow] = useState(null);
+  const [confirmError, setConfirmError] = useState("");
 
   function branchName(branchId) {
     return branches.find((b) => b.branch_id === branchId)?.branch_name || "—";
@@ -183,13 +185,27 @@ export default function StaffView() {
     }
   }
 
-  async function handleToggleStatus(row) {
+  function askToggle(row) {
+    setConfirmError("");
+    setConfirmRow(row);
+  }
+
+  function closeConfirm() {
+    if (busyId === null) setConfirmRow(null);
+  }
+
+  async function confirmToggle() {
+    const row = confirmRow;
+    if (!row) return;
     setBusyId(row.user_id);
+    setConfirmError("");
     try {
       if (row.is_active) await deactivateStaff.mutateAsync(row.user_id);
       else await activateStaff.mutateAsync(row.user_id);
+      toast.success(`${row.full_name} ${row.is_active ? "deactivated" : "activated"}`);
+      setConfirmRow(null);
     } catch (err) {
-      toast.error(err.message);
+      setConfirmError(err.message || "Something went wrong. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -272,10 +288,10 @@ export default function StaffView() {
       {/* ----- summary ----- */}
       {ready && (
         <section className="kpi-grid" aria-label="Staff summary">
-          <StatCard icon={Users} tone="navy" label="Total staff" value={total} change={`Across ${branchCount} ${branchCount === 1 ? "branch" : "branches"}`} changeType="muted" />
-          <StatCard icon={UserCheck} tone="green" label="Active accounts" value={activeAccounts} change={`${total - activeAccounts} deactivated`} changeType="muted" />
-          <StatCard icon={Store} tone="blue" label="Cashiers" value={cashiers} change="Take orders at a branch" changeType="muted" />
-          <StatCard icon={ShieldCheck} tone="purple" label="Owners" value={owners} change="Full access" changeType="muted" />
+          <StatCard icon={Users} tone="navy" label="Total Staff" value={total} change={`Across ${branchCount} ${branchCount === 1 ? "Branch" : "Branches"}`} changeType="muted" />
+          <StatCard icon={UserCheck} tone="green" label="Active accounts" value={activeAccounts} change={`${total - activeAccounts} Deactivated`} changeType="muted" />
+          <StatCard icon={Store} tone="blue" label="Cashiers" value={cashiers} change="Take Orders at a Branch" changeType="muted" />
+          <StatCard icon={ShieldCheck} tone="purple" label="Owners" value={owners} change="Full Access" changeType="muted" />
         </section>
       )}
 
@@ -284,7 +300,7 @@ export default function StaffView() {
         <div className="panel-header-row">
           <h3 className="panel-title panel-title-icon" id="staff-title">
             <span className="panel-icon" aria-hidden="true"><Users size={16} /></span>
-            Staff accounts
+            Staff Accounts
             {ready && (
               <span className="panel-chip">
                 {filtered.length.toLocaleString()} {filtered.length === 1 ? "account" : "accounts"}
@@ -300,7 +316,7 @@ export default function StaffView() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name or username"
+                placeholder="Search Name or Username"
                 aria-label="Search staff"
                 autoComplete="off"
                 enterKeyHint="search"
@@ -404,11 +420,10 @@ export default function StaffView() {
                               <button
                                 type="button"
                                 className={`ui-btn ${row.is_active ? "ui-btn--soft-danger" : ""}`}
-                                disabled={busyId === row.user_id}
-                                onClick={() => handleToggleStatus(row)}
+                                onClick={() => askToggle(row)}
                               >
                                 <Power size={16} aria-hidden="true" />
-                                {busyId === row.user_id ? "Working…" : row.is_active ? "Deactivate" : "Activate"}
+                                {row.is_active ? "Deactivate" : "Activate"}
                               </button>
                             </div>
                           )}
@@ -516,6 +531,64 @@ export default function StaffView() {
               <BranchField value={editForm.branch_id} branches={activeBranches} onChange={(branch_id) => setEditForm({ ...editForm, branch_id })} />
             )}
             <FormError message={editError} />
+          </div>
+        </Dialog>
+      )}
+      {/* ----- activate / deactivate confirmation ----- */}
+      {confirmRow && (
+        <Dialog
+          title={confirmRow.is_active ? "Deactivate this account?" : "Activate this account?"}
+          size="sm"
+          role="alertdialog"
+          busy={busyId !== null}
+          onClose={closeConfirm}
+          footer={
+            <>
+              <button type="button" className="ui-btn" onClick={closeConfirm} disabled={busyId !== null}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`ui-btn ${confirmRow.is_active ? "ui-btn--danger" : "ui-btn--primary"}`}
+                onClick={confirmToggle}
+                disabled={busyId !== null}
+                autoFocus
+              >
+                <Power size={16} aria-hidden="true" />
+                {busyId !== null
+                  ? "Working…"
+                  : confirmRow.is_active
+                  ? "Deactivate account"
+                  : "Activate account"}
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form">
+            {confirmRow.is_active ? (
+              <p className="ui-message">
+                <strong>{confirmRow.full_name}</strong> (@{confirmRow.user_name}) will be signed out and won't be able to
+                sign in. Their transaction history is kept, and you can activate the account again later.
+              </p>
+            ) : (
+              <p className="ui-message">
+                <strong>{confirmRow.full_name}</strong> (@{confirmRow.user_name}) will be able to sign in again
+                {confirmRow.role === "cashier" && confirmRow.branch_id
+                  ? ` and take orders at ${branchName(confirmRow.branch_id)}.`
+                  : "."}
+              </p>
+            )}
+
+            {!confirmRow.is_active &&
+              confirmRow.role === "cashier" &&
+              branches.find((b) => b.branch_id === confirmRow.branch_id)?.is_active === false && (
+                <p className="dash-alert dash-alert--warn" role="status">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>Their branch is deactivated, so they still can't sign in until it is reactivated.</span>
+                </p>
+              )}
+
+            <FormError message={confirmError} />
           </div>
         </Dialog>
       )}

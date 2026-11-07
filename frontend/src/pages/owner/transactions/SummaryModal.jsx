@@ -55,7 +55,7 @@ function buildCsv(d, ctx) {
     ["Payment", "Total", d.sales.count, d.sales.net],
     ["Adjustments", "Senior / PWD discount", d.adjustments.pwd_orders, -d.adjustments.pwd_discount],
     ["Adjustments", "VAT exemption", "", -d.adjustments.vat_exemption],
-    ["Adjustments", "Voided orders", "Not tracked yet", ""],
+    ["Adjustments", "Voided orders", d.adjustments.voided?.count ?? 0, d.adjustments.voided?.amount ?? 0],
     ["Adjustments", "Open (unpaid) bills", d.sales.unpaid_count, d.sales.unpaid_amount],
     ["Profit", "Sales", "", d.profit.sales],
     ["Profit", "Estimated cost of goods sold", "", -d.profit.cogs],
@@ -356,17 +356,17 @@ export default function SummaryModal({ filterParams, todayParams, filterLabel, b
               {/* ----- 1. Sales ----- */}
               <Section title="Sales">
                 <div className="rpt-group">
-                  <Row label="Gross sales" value={formatPeso(d.sales.gross)} />
-                  <Row label="Item discounts" value={negative(d.sales.item_discounts)} />
+                  <Row label="Gross Sales" value={formatPeso(d.sales.gross)} />
+                  <Row label="Total Discounts and Exemptions" value={negative(d.sales.item_discounts)} />
                   <Row label="Net sales" value={formatPeso(d.sales.net)} variant="total" />
                 </div>
                 <div className="rpt-group">
-                  <Row label="Total sales" value={formatPeso(d.sales.net)} variant="strong" />
-                  <Row label="Completed transactions" value={d.sales.count.toLocaleString()} />
-                  <Row label="Average transaction value" value={formatPeso(d.sales.avg_order_value)} />
+                  <Row label="Total Sales" value={formatPeso(d.sales.net)} variant="strong" />
+                  <Row label="Completed Transactions" value={d.sales.count.toLocaleString()} />
+                  <Row label="Average Transaction value" value={formatPeso(d.sales.avg_order_value)} />
                 </div>
                 <div className="rpt-group">
-                  <Row label="Order type" count="Orders" value="Amount" variant="head" />
+                  <Row label="Order Type" count="Orders" value="Amount" variant="head" />
                   {types.map((t) => (
                     <Row key={t.type} label={t.label} count={t.count.toLocaleString()} value={formatPeso(t.amount)} />
                   ))}
@@ -374,9 +374,9 @@ export default function SummaryModal({ filterParams, todayParams, filterLabel, b
               </Section>
 
               {/* ----- 2. Payment summary ----- */}
-              <Section title="Payment summary">
+              <Section title="Payment Summary">
                 <div className="rpt-group">
-                  <Row label="Payment method" count="Customers" value="Amount" variant="head" />
+                  <Row label="Payment Method" count="Customers" value="Amount" variant="head" />
                   {payments.map((p) => (
                     <Row key={p.method} label={paymentLabel(p.method)} count={p.count.toLocaleString()} value={formatPeso(p.amount)} />
                   ))}
@@ -390,10 +390,15 @@ export default function SummaryModal({ filterParams, todayParams, filterLabel, b
                   <Row label="Adjustment" count="Orders" value="Amount" variant="head" />
                   <Row label="Senior / PWD discount" count={d.adjustments.pwd_orders.toLocaleString()} value={negative(d.adjustments.pwd_discount)} />
                   <Row label="VAT exemption (Senior / PWD)" value={negative(d.adjustments.vat_exemption)} />
-                  <Row label="Voided orders" value={<span className="ui-chip ui-chip--neutral">Not tracked yet</span>} />
                   <Row
-                    label="Open (unpaid) bills"
-                    sub="Not counted as sales"
+                    label="Voided Orders"
+                    sub="Cancelled (Not counted as Sales)"
+                    count={(d.adjustments.voided?.count ?? 0).toLocaleString()}
+                    value={formatPeso(d.adjustments.voided?.amount ?? 0)}
+                  />
+                  <Row
+                    label="Open (Unpaid) bills"
+                    sub="Not counted as Sales"
                     count={d.sales.unpaid_count.toLocaleString()}
                     value={formatPeso(d.sales.unpaid_amount)}
                   />
@@ -404,13 +409,13 @@ export default function SummaryModal({ filterParams, todayParams, filterLabel, b
               <Section title="Profit">
                 <div className="rpt-group">
                   <Row label="Sales" value={formatPeso(profit.sales)} />
-                  <Row label="Estimated cost of goods sold" value={negative(profit.cogs)} />
-                  <Row label="Gross profit" value={formatPeso(profit.gross_profit)} variant="total" />
+                  <Row label="Estimated Cost of goods Sold" value={negative(profit.cogs)} />
+                  <Row label="Gross Profit" value={formatPeso(profit.gross_profit)} variant="total" />
                 </div>
                 <div className="rpt-group">
                   <Row label="Expenses" value={negative(profit.expenses)} />
                   <Row
-                    label="Net profit"
+                    label="Net Profit"
                     sub={profit.sales > 0 ? `${((profit.net_profit / profit.sales) * 100).toFixed(1)}% of sales` : undefined}
                     value={formatPeso(profit.net_profit)}
                     variant={profit.net_profit < 0 ? "loss" : "hero"}

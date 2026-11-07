@@ -1,6 +1,6 @@
 const { getAllStaff, getStaffByBranch, findUserById, updateUser } = require('../models/userModel');
 const { createStaffAccount } = require('../services/userService');
-const { invalidateUserCache } = require('../middleware/authMiddleware')
+const { invalidateUserCache } = require('../middleware/authMiddleware');
 const { getBranchById } = require ('../models/branchModel');
 
 // GET /api/staff  (owner only — ?branchId= optional filter)
@@ -82,7 +82,8 @@ async function deactivateStaff(req, res, next) {
 // PATCH /api/staff/:id/activate  (owner only)
 async function activateStaff(req, res, next) {
   try {
-    const staff = await updateUser(req.params.id, { is_active: true });
+    const { id } = req.params;
+    const staff = await updateUser(id, { is_active: true });
     if (!staff) return res.status(404).json({ message: 'Staff not found' });
     invalidateUserCache(id);
     res.json({ message: 'Staff reactivated', staff });

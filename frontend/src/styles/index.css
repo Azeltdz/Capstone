@@ -7,7 +7,7 @@
 
 :root {
   /* Primary Theme */
-  --primary: #C9652B;
+  --primary: #fc620e;
   --primary-dark: #A94B1D;
   --accent: #FFA660;
   /* Secondary Colors */
@@ -22,7 +22,7 @@
   --bg-page: #FAF7F4;
   --border: #E8D2C2;
   /* Typography */
-  --text-primary: #29221E;
+  --text-primary: #260d00;
   --text-secondary: #75665D;
   --text-muted: #A99A90;
 

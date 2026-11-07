@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import {
-  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet, Package, ChevronDown,
+  Armchair, Bike, Clock, Minus, Plus, ShoppingBag, StickyNote, Trash2, UtensilsCrossed, Users, Wallet, Package, ChevronDown, X
 } from "lucide-react";
 import MenuImage from "../../../components/MenuImage";
 import { formatPeso } from "../../../utils/format";
@@ -27,7 +27,7 @@ function CartLine({ line, pwdOn, onQtyChange, onNoteChange, onTogglePwd }) {
         <MenuImage variant="thumb" size={36} url={line.image_url} category={line.category} />
         <div className="cart-line__info">
           <span className="cart-line__name">{line.name}</span>
-          <span className="cart-line__unit">{formatPeso(line.price)} each</span>
+          {line.qty > 1 && <span className="cart-line__unit">{formatPeso(line.price)} each</span>}
         </div>
         <span className="cart-line__price">{formatPeso(line.price * line.qty)}</span>
       </div>
@@ -44,16 +44,16 @@ function CartLine({ line, pwdOn, onQtyChange, onNoteChange, onTogglePwd }) {
             <Minus size={18} aria-hidden="true" />
           </button>
           <input
-            type="number"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
             className="cart-stepper__qty"
             value={line.qty}
-            min="1"
-            max="99"
+            maxLength={2}
+            onFocus={(e) => e.target.select()}
             onChange={(e) => {
-              const qty = Number(e.target.value);
-              if (Number.isInteger(qty) && qty >= 1 && qty <= 99) {
-                onQtyChange(line, qty);
-              }
+              const digits = e.target.value.replace(/\D/g, "");
+              onQtyChange(line, Math.min(99, Math.max(1, Number(digits) || 1)));
             }}
             aria-label={`Edit quantity of ${line.name}`}
           />
@@ -98,13 +98,24 @@ function CartLine({ line, pwdOn, onQtyChange, onNoteChange, onTogglePwd }) {
             id={noteId}
             type="text"
             className="cart-input cart-input--sm"
-            placeholder="e.g. leg part, no onions"
+            placeholder="Leg part, no onions"
             maxLength={LIMITS.note}
             value={line.note ?? ""}
             onChange={(e) => onNoteChange(line.id, cleanText(e.target.value))}
             autoComplete="off"
           />
-          <span className="cart-line__count" aria-hidden="true">{(line.note ?? "").length}/{LIMITS.note}</span>
+          {(line.note ?? "").length > 0 && (
+            <span className="cart-line__count" aria-hidden="true">{(line.note ?? "").length}/{LIMITS.note}</span>
+          )}
+            <button
+              type="button"
+              className="cart-line__note-close"
+              onClick={() => { onNoteChange(line.id, ""); setNoteOpen(false); }}
+              aria-label={`Remove note for ${line.name}`}
+              title="Remove note"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
         </div>
       )}
     </li>
@@ -159,7 +170,7 @@ export default function CartPanel({
             id={nameId}
             type="text"
             className="cart-input"
-            placeholder="e.g. Maria Santos"
+            placeholder="Maria Santos"
             maxLength={LIMITS.customerName}
             value={customerName}
             onChange={(e) => onCustomerName(cleanText(e.target.value))}
@@ -172,7 +183,7 @@ export default function CartPanel({
         {lines.length === 0 ? (
           <div className="cart-empty">
             <ShoppingBag size={32} aria-hidden="true" />
-            <p>No items yet. Tap Add on a dish in the menu.</p>
+            <p>No items yet. Tap Add on a Dish in the Menu.</p>
           </div>
         ) : (
           <ul className="cart-lines">
@@ -202,7 +213,6 @@ export default function CartPanel({
               <span className="cart-addons__icon" aria-hidden="true"><Package size={18} /></span>
               <span className="cart-addons__title">
                 Containers
-                <small>{fee > 0 ? "Added to the bill" : "Add a container for the food"}</small>
               </span>
               {fee > 0 && <span className="cart-addons__fee">+{formatPeso(fee)}</span>}
               <ChevronDown size={18} className="cart-addons__chev" aria-hidden="true" />
@@ -218,15 +228,35 @@ export default function CartPanel({
                         {c.label}
                         <small>{formatPeso(c.price)} each</small>
                       </span>
-                      <div className="addon-step" role="group" aria-label={`Quantity of ${c.label}`}>
-                        <button type="button" className="addon-step__btn" disabled={qty <= 0}
-                          onClick={() => onContainerChange(c.code, qty - 1)} aria-label={`Remove one ${c.label}`}>
-                          <Minus size={16} aria-hidden="true" />
+                      <div className="cart-stepper" role="group" aria-label={`Quantity of ${c.label}`}>
+                        <button
+                          type="button"
+                          className="cart-stepper__btn"
+                          disabled={qty <= 0}
+                          onClick={() => onContainerChange(c.code, qty - 1)}
+                          aria-label={`Remove one ${c.label}`}
+                        >
+                          <Minus size={18} aria-hidden="true" />
                         </button>
-                        <output className="addon-step__qty" aria-live="polite">{qty}</output>
-                        <button type="button" className="addon-step__btn" disabled={qty >= 99}
-                          onClick={() => onContainerChange(c.code, qty + 1)} aria-label={`Add one ${c.label}`}>
-                          <Plus size={16} aria-hidden="true" />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          className="cart-stepper__qty"
+                          value={qty}
+                          maxLength={2}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => onContainerChange(c.code, Number(e.target.value.replace(/\D/g, "")) || 0)}
+                          aria-label={`Edit quantity of ${c.label}`}
+                        />
+                        <button
+                          type="button"
+                          className="cart-stepper__btn"
+                          disabled={qty >= 99}
+                          onClick={() => onContainerChange(c.code, qty + 1)}
+                          aria-label={`Add one ${c.label}`}
+                        >
+                          <Plus size={18} aria-hidden="true" />
                         </button>
                       </div>
                     </li>
@@ -242,13 +272,13 @@ export default function CartPanel({
             <label className="cart-pwd__toggle">
               <input type="checkbox" checked={pwd.enabled} onChange={(e) => onPwdChange({ enabled: e.target.checked })} />
               <span>
-                Senior/PWD Discount
-                <small>20% off, VAT-exempt</small>
+                Senior / PWD
+                <small>20% off · VAT-exempt</small>
               </span>
             </label>
             {pwd.enabled && (
               <div className="cart-pwd__fields">
-                <p className="notice notice--info">Untick any shared dish the PWD isn't eating. Only ticked items get the discount.</p>
+                <p className="notice notice--info">Untick dishes the PWD isn't eating. Only ticked items get the discount.</p>
                 {submitted && errors.pwdItems && <p className="field-error">{errors.pwdItems}</p>}
 
                 <div className="cart-field">
@@ -272,8 +302,8 @@ export default function CartPanel({
           {hasPwdDiscount && (
             <>
               <p className="cart-summary__row"><span>Subtotal (VAT incl.)</span><span>{formatPeso(totals.subtotal)}</span></p>
-              <p className="cart-summary__row"><span>Less VAT exemption</span><span>−{formatPeso(totals.vatExemption)}</span></p>
-              <p className="cart-summary__row"><span>Less PWD discount (20%)</span><span>−{formatPeso(totals.pwdDiscount)}</span></p>
+              <p className="cart-summary__row"><span>VAT exemption</span><span>−{formatPeso(totals.vatExemption)}</span></p>
+              <p className="cart-summary__row"><span>PWD discount (20%)</span><span>−{formatPeso(totals.pwdDiscount)}</span></p>
             </>
           )}
           {fee > 0 && <p className="cart-summary__row"><span>Containers</span><span>{formatPeso(fee)}</span></p>}
@@ -294,11 +324,11 @@ export default function CartPanel({
             <Clock size={18} aria-hidden="true" /> Pay later
           </button>
         </div>
-        {!payNow && <p className="notice notice--info">The bill stays unpaid. Settle it from the Tables or Orders screen after the meal.</p>}
+        {!payNow && <p className="notice notice--info">The bill stays Unpaid. Settle later from Tables or Orders after the meal.</p>}
 
         <div className="cart__actions">
           <button type="button" className="cart__submit" onClick={onSubmit} disabled={lines.length === 0 || isPlacing}>
-            {isPlacing ? "Placing…" : payNow ? `Charge ${formatPeso(totals.total)}` : "Place order · pay later"}
+            {isPlacing ? "Placing…" : payNow ? `Charge ${formatPeso(totals.total)}` : "Place Order"}
           </button>
           <button type="button" className="cart__cancel" onClick={onCancel} disabled={lines.length === 0 || isPlacing}>
             Cancel order

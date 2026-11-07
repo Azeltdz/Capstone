@@ -247,7 +247,6 @@
 .stat-change.up { color: var(--green); }
 .stat-change.warn { color: var(--orange); }
 .stat-change.muted { color: var(--text-secondary); font-weight: 500; }
-.accent-purple { color: var(--secondary); }
 
 /* ----- panels ----- */
 .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.625rem; }
@@ -939,7 +938,7 @@ select.ui-input {
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
 }
-.ui-icon-btn:hover { background: #eaf1fb; color: var(--navy); }
+.ui-icon-btn:hover { background: #eaf1fb; color: var(--primary); }
 .ui-icon-btn--danger:hover { background: #fdecec; color: #a12020; }
 .ui-icon-btn:focus-visible { outline: 3px solid var(--blue-accent); outline-offset: 2px; }
 /* ----- stock history list (dialog) ----- */

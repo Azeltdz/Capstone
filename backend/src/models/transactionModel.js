@@ -19,7 +19,7 @@ function parseOrderSearch(text) {
   return digits;
 }
 
-const PAY_STATUS = new Set(['paid', 'unpaid']);
+const PAY_STATUS = new Set(['paid', 'unpaid', 'voided']);
 
 function buildWhere(f, { branch = true, search = true, status = 'paid' } = {}) {
   if (!PAY_STATUS.has(status)) throw new Error('invalid payment status');
@@ -163,6 +163,7 @@ async function getTrendRows(f) {
 async function getReport(f) {
   const sales = buildWhere(f, { search: false });
   const open = buildWhere(f, { search: false, status: 'unpaid' });
+  const voided = buildWhere(f, { search: false, status: 'voided' });
 
   // Current recipe cost per serving. Items without a recipe are missing from this CTE (cost counted as 0).
   const recipes = `WITH recipe AS (
@@ -180,7 +181,7 @@ async function getReport(f) {
     expenseWhere += ` AND e.branch_id = $${ev.length}`;
   }
 
-  const [totals, payments, types, items, unpaid, expenseByCategory, expenseRows] = await Promise.all([
+  const [totals, payments, types, items, unpaid, voidedRes, expenseByCategory, expenseRows] = await Promise.all([
     pool.query(
       `SELECT COUNT(*) AS count,
               COALESCE(SUM(t.total_amount), 0) AS net,
@@ -223,6 +224,11 @@ async function getReport(f) {
       `SELECT COUNT(*) AS count, COALESCE(SUM(t.total_amount), 0) AS amount
         FROM transactions t WHERE ${open.where}`,
       open.values
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS count, COALESCE(SUM(t.total_amount), 0) AS amount
+        FROM transactions t WHERE ${voided.where}`,
+      voided.values
     ),
     pool.query(
       `SELECT e.category, COUNT(*) AS count, COALESCE(SUM(e.amount), 0) AS amount
@@ -278,7 +284,7 @@ async function getReport(f) {
       pwd_discount: pwdDiscount,
       pwd_orders: Number(t.pwd_orders),
       vat_exemption: Math.max(0, money(gross - net - pwdDiscount)),
-      voided: null, // void / cancel isn't built yet
+      voided: { count: Number(voidedRes.rows[0].count), amount: money(voidedRes.rows[0].amount) },
     },
     profit: {
       sales: net,

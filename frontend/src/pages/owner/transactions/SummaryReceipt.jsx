@@ -9,7 +9,7 @@ const expenseLabel = (c) => EXPENSE_LABEL[c] ?? (c ? c[0].toUpperCase() + c.slic
 const negative = (n) => (n > 0 ? `-${formatPeso(n)}` : formatPeso(0));
 
 const wrap = {
-  width: "72mm", padding: "2mm", fontFamily: "'Courier New', monospace",
+  width: "75mm", padding: "2mm", fontFamily: "'Courier New', monospace",
   fontSize: 11.5, lineHeight: 1.4, color: "#000", background: "#fff",
 };
 const rule = { border: 0, borderTop: "1px dashed #000", margin: "7px 0" };
@@ -50,15 +50,15 @@ export default function SummaryReceipt({ d, title, dateText, branchLabel, paymen
 
       <hr style={rule} />
       <Heading>SALES</Heading>
-      <Line label="Gross sales" value={formatPeso(sales.gross)} />
-      <Line label="Item discounts" value={negative(sales.item_discounts)} />
-      <Line label="Net sales" value={formatPeso(sales.net)} bold />
+      <Line label="Gross Sales" value={formatPeso(sales.gross)} />
+      <Line label="Total Discounts" value={negative(sales.item_discounts)} />
+      <Line label="Net Sales" value={formatPeso(sales.net)} bold />
       <div style={{ height: 5 }} />
-      <Line label="Total sales" value={formatPeso(sales.net)} bold />
-      <Line label="Completed transactions" value={sales.count.toLocaleString()} />
-      <Line label="Average transaction" value={formatPeso(sales.avg_order_value)} />
+      <Line label="Total Sales" value={formatPeso(sales.net)} bold />
+      <Line label="Completed Transactions" value={sales.count.toLocaleString()} />
+      <Line label="Average Transaction" value={formatPeso(sales.avg_order_value)} />
       <div style={{ height: 5 }} />
-      <Line head label="Order type" count="Qty" value="Amount" />
+      <Line head label="Order Type" count="Qty" value="Amount" />
       {types.map((t) => (
         <Line key={t.type} label={t.label} count={t.count.toLocaleString()} value={formatPeso(t.amount)} />
       ))}
@@ -73,10 +73,10 @@ export default function SummaryReceipt({ d, title, dateText, branchLabel, paymen
 
       <hr style={rule} />
       <Heading>DISCOUNTS &amp; ADJUSTMENTS</Heading>
-      <Line label="Senior / PWD discount" count={adjustments.pwd_orders.toLocaleString()} value={negative(adjustments.pwd_discount)} />
+      <Line label="Senior / PWD Discount" count={adjustments.pwd_orders.toLocaleString()} value={negative(adjustments.pwd_discount)} />
       <Line label="VAT exemption" value={negative(adjustments.vat_exemption)} />
-      <Line label="Voided orders" value="Not tracked" />
-      <Line label="Open (unpaid) bills" count={sales.unpaid_count.toLocaleString()} value={formatPeso(sales.unpaid_amount)} />
+      <Line label="Voided Orders" count={(adjustments.voided?.count ?? 0).toLocaleString()} value={formatPeso(adjustments.voided?.amount ?? 0)} />
+      <Line label="Open (Unpaid) bills" count={sales.unpaid_count.toLocaleString()} value={formatPeso(sales.unpaid_amount)} />
 
       <hr style={rule} />
       <Heading>PROFIT</Heading>

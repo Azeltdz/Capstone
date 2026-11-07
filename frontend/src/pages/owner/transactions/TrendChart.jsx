@@ -27,7 +27,7 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
       data: {
         labels: trend.buckets.map((key) => bucketLabel(key, trend.granularity)),
         datasets: trend.branches.map((b) => {
-          const base = colors.get(b.branch_id) ?? "#1e3a5f";
+          const base = colors.get(b.branch_id) ?? "#fc620e";
           const dimmed = selectedBranchId && String(b.branch_id) !== selectedBranchId;
           return {
             label: b.branch_name,
