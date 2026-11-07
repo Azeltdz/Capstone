@@ -1338,7 +1338,7 @@
 .pay-method:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .pay-cash { display: flex; align-items: center; gap: 0.5rem; padding: 0 1rem; border: 1.5px solid var(--ui-line-strong); border-radius: 0.75rem; background: #fff; }
-.pay-cash:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring) };
+.pay-cash:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring) }
 .pay-cash.has-error { border-color: var(--red); }
 .pay-cash span { font-size: 1.5rem; color: var(--text-secondary); }
 .pay-cash input {
