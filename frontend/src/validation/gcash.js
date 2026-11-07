@@ -9,7 +9,18 @@ export const formatGcashRef = (digits) =>
 export const isValidGcashRef = (digits) => /^[0-9]{13}$/.test(digits);
 
 export function gcashRefError(digits) {
-  if (!digits) return "Enter the 13-digit GCash reference number.";
-  if (digits.length < GCASH_REF_LENGTH) return `The reference number needs 13 digits (${digits.length} so far).`;
+  if (!digits) return "Enter the 13-digit GCash Reference number.";
+  if (digits.length < GCASH_REF_LENGTH) return `The Reference number needs 13 digits (${GCASH_REF_LENGTH - digits.length} left).`;
   return "";
+}
+
+// GCash can be recorded by reference number or by a receipt photo.
+export function isGcashProofReady(proofMode, refInput, proofFile) {
+  return proofMode === "photo" ? Boolean(proofFile) : isValidGcashRef(refInput);
+}
+
+export function buildGcashBody(proofMode, refInput) {
+  return proofMode === "photo"
+    ? { payment_method: "gcash", proof_method: "photo" }
+    : { payment_method: "gcash", proof_method: "reference", payment_reference: refInput };
 }

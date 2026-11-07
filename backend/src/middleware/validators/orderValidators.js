@@ -12,6 +12,8 @@ const SAFE_TEXT = /^[^\u0000-\u001F\u007F<>]*$/;
 const ID_TEXT = /^[A-Za-z0-9][A-Za-z0-9\-/ ]*$/;
 const GCASH_REF = /^[0-9]{13}$/;
 const stripRef = (v) => (typeof v === 'string' ? v.replace(/[\s-]/g, '') : v);
+const PROOF_METHODS = ['reference', 'photo'];
+const usesReference = (req) => (req.body.proof_method ?? 'reference') === 'reference';
 
 const isPesoAmount = (v) =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_CASH &&
@@ -47,16 +49,18 @@ const placeOrderRules = [
     if (!isPesoAmount(value)) throw new Error('amount_tendered must be a peso amount up to 9,999,999.99 with at most 2 decimals');
     return true;
   }),
-  // GCash reference number: required (13 digits) for a paid GCash order, not allowed otherwise.
+  // How a GCash payment is recorded: by reference number (default) or by a photo
+  body('proof_method').optional().isIn(PROOF_METHODS).withMessage('proof_method must be reference or photo'),
   body('payment_reference')
     .customSanitizer(stripRef)
     .custom((value, { req }) => {
       const gcashPaid = req.body.payment_status !== 'unpaid' && req.body.payment_method === 'gcash';
-      if (gcashPaid) {
+      const has = value !== undefined && value !== null && value !== '';
+      if (gcashPaid && usesReference(req)) {
         if (typeof value !== 'string' || !GCASH_REF.test(value)) throw new Error('GCash reference number must be exactly 13 digits');
         return true;
       }
-      if (value !== undefined && value !== null && value !== '') throw new Error('payment_reference is only for GCash payments');
+      if (has) throw new Error(gcashPaid ? 'Remove the reference number when recording by photo' : 'payment_reference is only for GCash payments');
       return true;
     }),
   // Customer name is optional everywhere.
@@ -106,14 +110,16 @@ const settlePaymentRules = [
     if (!isPesoAmount(value)) throw new Error('amount_tendered must be a peso amount up to 9,999,999.99 with at most 2 decimals');
     return true;
   }),
+  body('proof_method').optional().isIn(PROOF_METHODS).withMessage('proof_method must be reference or photo'),
   body('payment_reference')
     .customSanitizer(stripRef)
     .custom((value, { req }) => {
-      if (req.body.payment_method === 'gcash') {
+      const has = value !== undefined && value !== null && value !== '';
+      if (req.body.payment_method === 'gcash' && usesReference(req)) {
         if (typeof value !== 'string' || !GCASH_REF.test(value)) throw new Error('GCash reference number must be exactly 13 digits');
         return true;
       }
-      if (value !== undefined && value !== null && value !== '') throw new Error('payment_reference is only for GCash payments');
+      if (has) throw new Error(req.body.payment_method === 'gcash' ? 'Remove the reference number when recording by photo' : 'payment_reference is only for GCash payments');
       return true;
     }),
   validate,

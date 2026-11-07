@@ -210,7 +210,7 @@ function OrderDetailsModal({ orderId, onClose }) {
           )}
         </div>
 
-        <div className="table-modal__foot">
+        <div className="table-modal__foot table-modal__foot--simple">
           <div className="table-modal__foot-start">
             <PrintReceiptButton orderId={orderId} copy />
           </div>

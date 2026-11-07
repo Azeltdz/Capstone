@@ -44,15 +44,6 @@ export default function TableOrderModal({ table, onClose }) {
   const unpaid = order?.payment_status === "unpaid";
   const tendered = order?.amount_tendered != null ? Number(order.amount_tendered) : null;
 
-  async function markCompleted() {
-    try {
-      await complete.mutateAsync({ orderId: order.transaction_id, order_status: "completed" });
-      toast.success("Order marked completed");
-    } catch (err) {
-      toast.error(err.message || "Couldn't update the order");
-    }
-  }
-
   async function clearTable() {
     setClearError("");
     try {
@@ -116,7 +107,7 @@ export default function TableOrderModal({ table, onClose }) {
           <div className="table-modal__body">
             {table.seats_left > 0 && (
               <p className="notice notice--info">
-                {table.seats_left} of {table.guest_capacity} seats free. To seat another group, start a Dine-in order and tap this table.
+                {table.seats_left} of {table.guest_capacity} Seats free. <br></br>To seat another group, Start a Dine-in Order and Tap this table.
               </p>
             )}
             {isLoading && <p className="loading-text">Loading order…</p>}
@@ -127,6 +118,7 @@ export default function TableOrderModal({ table, onClose }) {
                 <div className="table-modal__badges">
                   <StatusBadge kind="payment" value={order.payment_status} />
                   <StatusBadge kind="order" value={order.order_status} />
+                  <StatusBadge kind="method" value={order.payment_method} />
                 </div>
 
                 <ul className="table-modal__items">
@@ -180,7 +172,6 @@ export default function TableOrderModal({ table, onClose }) {
 
                 {!unpaid && (
                   <dl className="placed-figures">
-                    <div><dt>Paid by</dt><dd>{paymentLabel(order.payment_method)}</dd></div>
                     {order.payment_reference && (
                       <div><dt>GCash ref.</dt><dd>{formatGcashRef(order.payment_reference)}</dd></div>
                     )}
@@ -206,25 +197,57 @@ export default function TableOrderModal({ table, onClose }) {
           </div>
 
           {order && (
-            <div className="table-modal__foot">
-              <div className="table-modal__foot-start">
-                <PrintReceiptButton orderId={order.transaction_id} copy={!unpaid} />
-                <button type="button" className="btn-outline" onClick={() => setDialog("void")} disabled={!unpaid || order.order_status !== "pending"}
-                  title={unpaid ? undefined : "Paid orders can't be voided here"}><Ban size={16} aria-hidden="true" /> Void</button>
-                <button type="button" className="btn-outline" onClick={() => setDialog("combine")} disabled={!unpaid}
-                  title={unpaid ? undefined : "Only unpaid bills can be combined"}><Combine size={16} aria-hidden="true" /> Combine</button>
-                <button type="button" className="btn-outline" onClick={() => setDialog("transfer")}><ArrowRightLeft size={16} aria-hidden="true" /> Transfer</button>
+            <div className="table-modal__foot table-modal__foot--actions">
+              <div className="table-modal__foot-actions">
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setDialog("void")}
+                  disabled={!unpaid || order.order_status !== "pending"}
+                  title={unpaid ? undefined : "Paid orders can't be voided here"}
+                >
+                  <Ban size={16} aria-hidden="true" /> Void
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setDialog("combine")}
+                  disabled={!unpaid}
+                  title={unpaid ? undefined : "Only unpaid bills can be combined"}
+                >
+                  <Combine size={16} aria-hidden="true" /> Combine
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setDialog("transfer")}
+                >
+                  <ArrowRightLeft size={16} aria-hidden="true" /> Transfer
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn-solid"
-                onClick={() => { setClearError(""); setConfirmClear(true); }}
-                disabled={unpaid}
-                title={unpaid ? "Settle the payment first" : undefined}
-              >
-                <Eraser size={16} aria-hidden="true" />
-                {shared ? "Clear party" : "Clear table"}
-              </button>
+
+              <div className="table-modal__foot-bottom">
+                <PrintReceiptButton
+                  orderId={order.transaction_id}
+                  copy={!unpaid}
+                />
+
+                <button
+                  type="button"
+                  className="btn-solid"
+                  onClick={() => {
+                    setClearError("");
+                    setConfirmClear(true);
+                  }}
+                  disabled={unpaid}
+                  title={unpaid ? "Settle the payment first" : undefined}
+                >
+                  <Eraser size={16} aria-hidden="true" />
+                  {shared ? "Clear party" : "Clear table"}
+                </button>
+              </div>
             </div>
           )}
         </div>

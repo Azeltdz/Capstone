@@ -121,7 +121,7 @@ export function CombineDialog({ order, table, onClose, onDone }) {
       </>}>
       {candidates.length === 0 ? <p className="loading-text">No other tables with an unpaid bill.</p> : (
         <>
-          <p className="notice notice--info">The other tables' items move onto Table {table.table_number}'s bill, and those tables become empty.</p>
+          <p className="notice notice--info">The Other Tables' items move onto Table {table.table_number}'s bill, and those tables become empty.</p>
           <ul className="table-modal__items">
             {candidates.map((p) => (
               <li key={p.transaction_id} className="table-modal__item">

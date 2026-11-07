@@ -25,7 +25,7 @@ function addFee(totals, fee) {
 
 async function createOrderWithItems({
   branch_id, cashier_id, table_id, order_type, payment_method, payment_status = 'paid',
-  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers, join_table,
+  customer_name, guest_count, items, pwd, amount_tendered, payment_reference, proof_method, containers, join_table,
 }) {
   const isPaid = payment_status === 'paid';
   const client = await pool.connect();
@@ -103,7 +103,7 @@ async function createOrderWithItems({
     if (tendered !== null && tendered < total_amount) {
       throw httpError(400, `Cash received (₱${tendered.toFixed(2)}) is less than the total (₱${total_amount.toFixed(2)})`);
     }
-    const reference = isPaid && payment_method === 'gcash' ? String(payment_reference ?? '') : null;
+    const reference = isPaid && payment_method === 'gcash' && proof_method !== 'photo' ? String(payment_reference ?? '') : null;
     if (reference !== null && !GCASH_REF.test(reference)) {
       throw httpError(400, 'GCash reference number must be exactly 13 digits');
     }
@@ -335,10 +335,11 @@ async function getOrderById(id) {
   return rows[0] ?? null;
 }
 
-async function settleOrder({ id, payment_method, amount_tendered = null, payment_reference = null, branch_id = null }) {
+async function settleOrder({ id, payment_method, amount_tendered = null, payment_reference = null, proof_method = 'reference', branch_id = null }) {
   const tendered = payment_method === 'cash' && amount_tendered != null ? round2(Number(amount_tendered)) : null;
-  const reference = payment_method === 'gcash' ? String(payment_reference ?? '') : null;
-  if (payment_method === 'gcash' && !GCASH_REF.test(reference)) {
+  const needsRef = payment_method === 'gcash' && proof_method !== 'photo';
+  const reference = needsRef ? String(payment_reference ?? '') : null;
+  if (needsRef && !GCASH_REF.test(reference)) {
     throw httpError(400, 'GCash reference number must be exactly 13 digits');
   }
   let rows;

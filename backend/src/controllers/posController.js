@@ -13,7 +13,7 @@ async function placeOrder(req, res, next) {
   try {
     const {
       table_id, order_type, payment_method, payment_status, items, customer_name, guest_count, pwd, 
-      amount_tendered, payment_reference, containers, join_table,
+      amount_tendered, payment_reference, proof_method, containers, join_table,
     } = req.body;
 
     const branch_id = req.user.role === 'cashier' ? req.user.branch_id : req.body.branch_id;
@@ -26,7 +26,7 @@ async function placeOrder(req, res, next) {
     const order = await createOrderWithItems({
       branch_id, cashier_id: req.user.user_id, table_id, order_type, payment_method,
       payment_status: payment_status || 'paid',
-      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, containers, join_table,
+      customer_name, guest_count, items, pwd, amount_tendered, payment_reference, proof_method, containers, join_table,
     });
 
     res.status(201).json({ message: 'Order placed', order });
@@ -69,6 +69,7 @@ async function settlePayment(req, res, next) {
       id: Number(req.params.id), payment_method: req.body.payment_method,
       amount_tendered: req.body.amount_tendered, branch_id,
       payment_reference: req.body.payment_reference,
+      proof_method: req.body.proof_method,
     });
     res.json({ message: 'Payment recorded', order });
   } catch (err) {

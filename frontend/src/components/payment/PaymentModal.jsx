@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useModal } from "../../hooks/useModal";
 import { formatPeso } from "../../utils/format";
 import { buildPaymentBody, isPaymentReady } from "../../validation/orderSchemas";
+import { buildGcashBody, isGcashProofReady } from "../../validation/gcash";
 import PaymentPanel from "./PaymentPanel";
 
 // "Collect payment" popup: shows the total, takes the method and cash received, prints the change.
@@ -14,12 +15,18 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
     if (!busy) onClose();
   });
   const [proofFile, setProofFile] = useState(null);
+  const [proofMode, setProofMode] = useState("reference");
 
-  const ready = isPaymentReady(method, cashInput, total, refInput) && !busy;
+  const ready = (method === "gcash"
+    ? isGcashProofReady(proofMode, refInput, proofFile)
+    : isPaymentReady(method, cashInput, total, refInput)) && !busy;
 
   function submit(e) {
     e.preventDefault();
-    if (ready) onConfirm(buildPaymentBody(method, cashInput, total, refInput), method === "gcash" ? proofFile : null);
+    if (ready) {
+      const body = method === "gcash" ? buildGcashBody(proofMode, refInput) : buildPaymentBody(method, cashInput, total, refInput);
+      onConfirm(body, method === "gcash" && proofMode === "photo" ? proofFile : null);
+    }
   }
 
   return (
@@ -47,6 +54,8 @@ export default function PaymentModal({ total, title = "Collect payment", confirm
           onRefChange={setRefInput}
           disabled={busy}
           autoFocus
+          proofMode={proofMode}
+          onProofModeChange={setProofMode}
           proofFile={proofFile} 
           onProofChange={setProofFile}
         />
