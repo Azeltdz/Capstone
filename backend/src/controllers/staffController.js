@@ -124,14 +124,16 @@ async function resetStaffPassword(req, res, next) {
   }
 }
 
-// POST /api/staff/:id/unlock  (owner only)
+// POST /api/staff/:id/unlock  (owner only): clears the sign-in lockout without touching the password
 async function unlockStaff(req, res, next) {
   try {
     const staff = await findUserById(req.params.id);
     if (!staff) return res.status(404).json({ message: 'Staff not found' });
     require('../routes/authRoutes').resetAccountLimit(staff.user_name);
-    res.json({ message: `${staff.full_name} can sign in again` });
-  } catch (err) { next(err); }
+    res.json({ message: `${staff.full_name} can sign in again`, staff: { user_id: staff.user_id, full_name: staff.full_name } });
+  } catch (err) {
+    next(err);
+  }
 }
 
 module.exports = { listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff, resetStaffPassword, unlockStaff };

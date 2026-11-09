@@ -24,3 +24,7 @@ export function activateStaff(id) {
 export function resetStaffPassword(id) {
   return apiFetch(`/api/staff/${id}/reset-password`, { method: "POST" });
 }
+
+export function unlockStaff(id) {
+  return apiFetch(`/api/staff/${id}/unlock`, { method: "POST" });
+}

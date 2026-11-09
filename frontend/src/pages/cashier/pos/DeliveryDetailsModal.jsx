@@ -164,18 +164,6 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
             </Field>
           </section>
 
-          <section className="dd-section" aria-labelledby={id("h-type")}>
-            <h4 className="dd-section__title" id={id("h-type")}>How will they get it?</h4>
-            <div className="dd-seg" role="radiogroup" aria-label="Delivery or pickup">
-              <button type="button" role="radio" aria-checked={isDelivery} className="dd-seg__btn" onClick={() => set({ fulfilment: "delivery" })}>
-                <Bike size={18} aria-hidden="true" /> Delivery
-              </button>
-              <button type="button" role="radio" aria-checked={!isDelivery} className="dd-seg__btn" onClick={() => set({ fulfilment: "pickup" })}>
-                <ShoppingBag size={18} aria-hidden="true" /> Pickup
-              </button>
-            </div>
-          </section>
-
           {isDelivery && (
             <section className="dd-section" aria-labelledby={id("h-address")}>
               <h4 className="dd-section__title" id={id("h-address")}>Address</h4>

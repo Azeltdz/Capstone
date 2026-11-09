@@ -21,8 +21,8 @@ const normalise = (req) => String(req.body?.user_name ?? '').trim().toLowerCase(
 
 // 1. Per account: 5 failed tries for the same username in 10 minutes.
 const accountLimiter = failedLimiter({
-  windowMs: 10 * 60 * 1000,
-  max: 5,
+  windowMs: 15 * 60 * 1000,
+  max: 10,
   message: 'Too many failed attempts for this account. Wait 10 minutes or ask the Owner to unlock it.',
   keyGenerator: (req) => `acct:${normalise(req) || req.ip}`,
 });
@@ -35,8 +35,6 @@ const ownerLimiter = failedLimiter({
 });
 
 const accountOrOwner = (req, res, next) => (req.body?.portal === 'owner' ? ownerLimiter(req, res, next) : accountLimiter(req, res, next));
-
-const resetAccountLimit = (userName) => accountLimiter.resetKey(`acct:${String(userName).trim().toLowerCase()}`);
 
 const ipLimiter = failedLimiter({
   windowMs: 15 * 60 * 1000,
@@ -56,6 +54,12 @@ router.post('/login', ipLimiter, accountOrOwner, loginRules, login);
 router.get('/me', protect, getMe);
 router.post('/change-password', protect, changeLimiter, changePasswordRules, changePassword);
 router.post('/logout', protect, logout);
+
+const resetAccountLimit = (userName) => {
+  const name = String(userName).trim().toLowerCase();
+  accountLimiter.resetKey(`acct:${name}`);
+  ownerLimiter.resetKey(`owner:${name}`);
+};
 
 module.exports = router;
 module.exports.resetAccountLimit = resetAccountLimit;

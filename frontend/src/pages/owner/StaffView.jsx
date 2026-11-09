@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { format } from "date-fns";
 import {
   AlertTriangle, Clock, Filter, FilterX, Pencil, Power, RefreshCw, Search, SearchX, ShieldCheck, Store,
-  UserCheck, UserPlus, Users, X, Check, Copy, KeyRound
+  UserCheck, UserPlus, Users, X, Check, Copy, KeyRound, LockOpen
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import Dialog from "../../components/Dialog";
@@ -18,6 +18,7 @@ import {
   useDeactivateStaff,
   useActivateStaff,
   useResetStaffPassword,
+  useUnlockStaff,
 } from "../../hooks/useStaff";
 import { initialsOf } from "../../utils/format";
 
@@ -117,6 +118,10 @@ export default function StaffView() {
   const [resetResult, setResetResult] = useState(null); // { password, expires_at }
   const [resetError, setResetError] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const unlockStaff = useUnlockStaff();
+  const [unlockRow, setUnlockRow] = useState(null);
+  const [unlockError, setUnlockError] = useState("");
 
   function branchName(branchId) {
     return branches.find((b) => b.branch_id === branchId)?.branch_name || "—";
@@ -248,6 +253,26 @@ export default function StaffView() {
       toast.success("Password copied");
     } catch {
       toast.error("Couldn't copy. Select the password and copy it by hand.");
+    }
+  }
+
+  function askUnlock(row) {
+    setUnlockError("");
+    setUnlockRow(row);
+  }
+
+  function closeUnlock() {
+    if (!unlockStaff.isPending) setUnlockRow(null);
+  }
+
+  async function confirmUnlock() {
+    setUnlockError("");
+    try {
+      await unlockStaff.mutateAsync(unlockRow.user_id);
+      toast.success(`${unlockRow.full_name} can sign in again`);
+      setUnlockRow(null);
+    } catch (err) {
+      setUnlockError(err.message || "Couldn't unlock the account. Please try again.");
     }
   }
 
@@ -475,6 +500,15 @@ export default function StaffView() {
                               >
                                 <KeyRound size={18} aria-hidden="true" />
                               </button>
+                              <button
+                                type="button"
+                                className="ui-icon-btn"
+                                onClick={() => askUnlock(row)}
+                                aria-label={`Unlock sign-in for ${row.full_name}`}
+                                title="Unlock sign-in"
+                              >
+                                <LockOpen size={18} aria-hidden="true" />
+                              </button>
                             </div>
                           )}
                         </td>
@@ -693,6 +727,36 @@ export default function StaffView() {
                 <FormError message={resetError} />
               </>
             )}
+          </div>
+        </Dialog>
+      )}
+      {/* ----- unlock sign-in ----- */}
+      {unlockRow && (
+        <Dialog
+          title="Unlock sign-in?"
+          size="sm"
+          role="alertdialog"
+          busy={unlockStaff.isPending}
+          onClose={closeUnlock}
+          footer={
+            <>
+              <button type="button" className="ui-btn" onClick={closeUnlock} disabled={unlockStaff.isPending}>Cancel</button>
+              <button type="button" className="ui-btn ui-btn--primary" onClick={confirmUnlock} disabled={unlockStaff.isPending} autoFocus>
+                <LockOpen size={16} aria-hidden="true" />
+                {unlockStaff.isPending ? "Working…" : "Unlock"}
+              </button>
+            </>
+          }
+        >
+          <div className="ui-form">
+            <p className="ui-message">
+              <strong>{unlockRow.full_name}</strong> (@{unlockRow.user_name}) was blocked after too many wrong passwords.
+              Unlocking lets them try again right away. Their password is not changed.
+            </p>
+            <p className="ui-note">
+              If they have forgotten the password, use <strong>Reset password</strong> instead.
+            </p>
+            <FormError message={unlockError} />
           </div>
         </Dialog>
       )}

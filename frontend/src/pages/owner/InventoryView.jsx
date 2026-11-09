@@ -3,7 +3,7 @@ import { useMemo, useState, useEffect } from "react";
 import { format } from "date-fns";
 import {
   AlertTriangle, Boxes, CircleCheck, Clock, Filter, FilterX, History as HistoryIcon, Info, PackageCheck, PackagePlus, 
-  PackageSearch, Pencil, Plus, RefreshCw, Search, Store, Trash2, Truck, Wallet, X, SlidersHorizontal, Scale
+  PackageSearch, Plus, RefreshCw, Search, Store, Trash2, Truck, Wallet, X, SlidersHorizontal, Scale
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import Dialog from "../../components/Dialog";
@@ -362,14 +362,14 @@ export default function InventoryView() {
                 </button>
               )}
             </div>
-            <div className="ui-segment inv-units" role="radiogroup" aria-label="Show weights and volumes in">
-              <button type="button" role="radio" aria-checked={!larger} className="ui-segment__option" onClick={() => setLarger(false)}>
-                g / mL
+              <button
+                type="button"
+                className="ui-btn"
+                onClick={() => setLarger((prev) => !prev)}
+                aria-label={`Switch to ${larger ? "g / mL" : "kg / L"}`}
+              >
+                {larger ? "kg / L" : "g / mL"}
               </button>
-              <button type="button" role="radio" aria-checked={larger} className="ui-segment__option" onClick={() => setLarger(true)}>
-                <Scale size={16} aria-hidden="true" /> kg / L
-              </button>
-            </div>
             <button type="button" className="ui-btn" onClick={() => setStockTarget({ item: null, type: "restock" })}>
               <Truck size={16} aria-hidden="true" /> Log delivery
             </button>
