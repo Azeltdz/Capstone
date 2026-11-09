@@ -24,6 +24,9 @@ const listOrdersRules = [
   query('order_type').optional().isIn(['dine-in', 'take-out', 'delivery']).withMessage('order_type is invalid'),
   query('payment_status').optional().isIn(['paid', 'unpaid']).withMessage('payment_status is invalid'),
   query('search').optional().isString().isLength({ max: 100 }).withMessage('search must be under 100 characters'),
+  query('payment_method').optional().isIn(['cash', 'gcash']).withMessage('payment_method is invalid'),
+  query('page').optional().isInt({ min: 1, max: 100000 }).withMessage('page is invalid'),
+  query('page_size').optional().isInt({ min: 1, max: 100 }).withMessage('page_size must be 1 to 100'),
   validate,
 ];
 

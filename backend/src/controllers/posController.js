@@ -37,11 +37,12 @@ async function placeOrder(req, res, next) {
 // GET /api/orders
 async function listOrders(req, res, next) {
   try {
-    const { order_type, payment_status, date, search } = req.query;
+    const { order_type, payment_status, payment_method, date, search } = req.query;
+    const page = req.query.page ? Number(req.query.page) : undefined;
+    const page_size = req.query.page_size ? Number(req.query.page_size) : undefined;
     const branch_id = req.user.role === "cashier" ? req.user.branch_id : req.query.branch_id;
 
-    const orders = await getOrdersFiltered({ branch_id, order_type, payment_status, date, search });
-    res.json(orders);
+    res.json(await getOrdersFiltered({ branch_id, order_type, payment_status, payment_method, date, search, page, page_size }));
   } catch (err) {
     next(err);
   }

@@ -1,5 +1,5 @@
 // src/pages/cashier/OrdersView.jsx
-import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { Bike, ClipboardList, FilterX, Search, ShoppingBag, UtensilsCrossed, Users, X, Plus } from "lucide-react";
 import { useOrders, useOrder } from "../../hooks/useOrders";
@@ -255,21 +255,6 @@ function OrderDetailsModal({ orderId, onClose }) {
   );
 }
 
-function matchesSearch(order, term) {
-  const q = term.trim().toLowerCase();
-  if (!q) return true;
-  const id = String(order.transaction_id);
-  const idLabel = `#txn-${id.padStart(4, "0")}`;
-  const haystack = [
-    order.customer_name,
-    order.table_number ? `table ${order.table_number}` : "",
-    typeLabel(order.order_type),
-    idLabel,
-    id,
-  ].join(" ").toLowerCase();
-  return haystack.includes(q.replace(/^#/, "")) || haystack.includes(q);
-}
-
 export default function OrdersView() {
   const [activeType, setActiveType] = useState("all");
   const [activePayment, setActivePayment] = useState("all");
@@ -284,30 +269,35 @@ export default function OrdersView() {
 
   const searching = search.trim().length > 0;
 
-  const { data: orders, isLoading, error } = useOrders({
-    order_type: activeType === "all" ? undefined : activeType,
-    payment_status: activeStatus === "all" ? undefined : activeStatus,
-    date: activeStatus === "unpaid" || searching ? undefined : date,
-  });
-
-  const filteredOrders = useMemo(() => {
-    if (!orders) return [];
-    return orders.filter(
-      (o) => (activePayment === "all" || o.payment_method === activePayment) && matchesSearch(o, search)
-    );
-  }, [orders, activePayment, search]);
-
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
-  useEffect(() => { setPage(1); }, [activeType, activePayment, activeStatus, date, search, pageSize]);
+  const filterKey = [activeType, activePayment, activeStatus, date, search, pageSize].join("|");
+  const [pageInfo, setPageInfo] = useState({ key: filterKey, page: 1 });
+  const page = pageInfo.key === filterKey ? pageInfo.page : 1;
+  const setPage = (p) => setPageInfo({ key: filterKey, page: p });
 
-  const pageCount = Math.max(1, Math.ceil(filteredOrders.length / pageSize));
+  const { data, isLoading, isFetching, error } = useOrders({
+    order_type: activeType === "all" ? undefined : activeType,
+    payment_status: activeStatus === "all" ? undefined : activeStatus,
+    payment_method: activePayment === "all" ? undefined : activePayment,
+    date: activeStatus === "unpaid" || searching ? undefined : date,
+    search: searching ? search.trim() : undefined,
+    page,
+    page_size: pageSize,
+  });
+
+  const lastData = useRef(null);
+  if (data && !Array.isArray(data)) lastData.current = data;
+  const shown = data && !Array.isArray(data) ? data : lastData.current;
+  const pageOrders = shown?.items ?? [];
+  const total = shown?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, pageCount);
-  const pageOrders = useMemo(
-    () => filteredOrders.slice((safePage - 1) * pageSize, safePage * pageSize),
-    [filteredOrders, safePage, pageSize]
-  );
+  const refreshing = isFetching && !!shown;
+
+  useEffect(() => {
+    if (shown && page > pageCount) setPage(pageCount);
+  }, [shown, page, pageCount]);
 
   const hasFilters =
     activeType !== "all" ||
@@ -329,7 +319,7 @@ export default function OrdersView() {
     : activeStatus === "unpaid"
       ? "All unpaid orders, any date"
       : dayLabel(date);
-  const ready = !isLoading && !error;
+  const ready = !!shown && !error;
 
   return (
     <div className="orders-page">
@@ -338,7 +328,7 @@ export default function OrdersView() {
           <h2 className="orders-head__title">Orders</h2>
           <p className="orders-head__sub">
             {scope}
-            {ready && ` · ${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"}`}
+            {ready && ` · ${total} ${total === 1 ? "order" : "orders"}`}
           </p>
         </div>
 
@@ -366,7 +356,7 @@ export default function OrdersView() {
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search customer, table or order #"
+            placeholder='Search name, order # or "table 3"'
             aria-label="Search orders"
             autoComplete="on"
             enterKeyHint="search"
@@ -406,7 +396,7 @@ export default function OrdersView() {
         )}
       </div>
 
-      {isLoading && (
+      {isLoading && !shown && (
         <div className="orders-skeleton" aria-busy="true" aria-label="Loading orders">
           {Array.from({ length: 6 }, (_, i) => <div className="orders-skeleton__row" key={i} />)}
         </div>
@@ -414,7 +404,7 @@ export default function OrdersView() {
 
       {error && <p className="error-text">Couldn't load orders. {error.message}</p>}
 
-      {ready && filteredOrders.length === 0 && (
+      {ready && total === 0 && (
         <div className="orders-empty">
           <ClipboardList size={32} aria-hidden="true" />
           <p className="orders-empty__title">No orders found</p>
@@ -427,9 +417,9 @@ export default function OrdersView() {
         </div>
       )}
 
-      {ready && filteredOrders.length > 0 && (
+      {ready && total > 0 && (
         <>
-          <div className="orders-table-wrap">
+          <div className={`orders-table-wrap${refreshing ? " orders-table-wrap--busy" : ""}`} aria-busy={refreshing}>
             <table className="orders-table">
               <thead>
                 <tr>
@@ -487,7 +477,7 @@ export default function OrdersView() {
           <Pagination
             page={safePage}
             pageCount={pageCount}
-            total={filteredOrders.length}
+            total={total}
             pageSize={pageSize}
             onPage={setPage}
             onPageSize={setPageSize}

@@ -1665,6 +1665,7 @@
 
 /* table */
 .orders-table-wrap { overflow-x: auto; border: 1px solid var(--ui-line); border-radius: 0.875rem; background: #fff; }
+.orders-table-wrap--busy { opacity: .55; pointer-events: none; transition: opacity .15s ease; }
 .orders-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .orders-table th {
   padding: 0.625rem 0.875rem;

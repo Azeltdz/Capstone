@@ -294,7 +294,7 @@ async function createOrderWithItems({
   }
 }
 
-async function getOrdersFiltered({ branch_id, order_type, payment_status, date, search }) {
+async function getOrdersFiltered({ branch_id, order_type, payment_status, payment_method, date, search, page, page_size }) {
   const conditions = [];
   const values = [];
   const add = (v) => { values.push(v); return `$${values.length}`; };
@@ -302,29 +302,54 @@ async function getOrdersFiltered({ branch_id, order_type, payment_status, date, 
   if (branch_id) conditions.push(`t.branch_id = ${add(branch_id)}`);
   if (order_type) conditions.push(`t.order_type = ${add(order_type)}`);
   if (payment_status) conditions.push(`t.status = ${add(payment_status)}`);
+  if (payment_method) conditions.push(`t.payment_method = ${add(payment_method)}`);
   if (date) {
     const d = add(date);
     conditions.push(`t.transaction_at >= (((${d}::date)::timestamp) AT TIME ZONE '${TZ}')`);
     conditions.push(`t.transaction_at < ((((${d}::date + 1))::timestamp) AT TIME ZONE '${TZ}')`);
   }
-  if (search && search.trim()) {
-    const escaped = search.trim().replace(/[\\%_]/g, '\\$&');
-    conditions.push(`t.customer_name ILIKE ${add(`${escaped}%`)}`);
+  const term = search ? search.trim() : '';
+  if (term) {
+    const tableMatch = term.match(/^table\s*(\d{1,3})$/i);
+    if (tableMatch) {
+      conditions.push(`tb.table_number = ${add(Number(tableMatch[1]))}`);
+    } else {
+      const escaped = term.replace(/[\\%_]/g, '\\$&');
+      const idText = term.replace(/^#?\s*(txn-)?/i, '');
+      const ors = [`t.customer_name ILIKE ${add(`%${escaped}%`)}`];
+      if (/^\d{1,9}$/.test(idText)) ors.push(`t.transaction_id = ${add(Number(idText))}`);
+      conditions.push(`(${ors.join(' OR ')})`);
+    }
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const { rows } = await pool.query(
-    `SELECT t.*, t.status AS payment_status, u.full_name AS cashier_name, tb.table_number, b.branch_name
-      FROM transactions t
+  const from = `FROM transactions t
       JOIN users u ON u.user_id = t.cashier_id
       LEFT JOIN tables tb ON tb.table_id = t.table_id
-      JOIN branches b ON b.branch_id = t.branch_id
-      ${where}
-      ORDER BY t.transaction_at DESC
-      LIMIT 500`,
+      JOIN branches b ON b.branch_id = t.branch_id`;
+
+  const paged = Number.isInteger(page) && page >= 1;
+  const size = paged ? Math.min(Math.max(Number(page_size) || 25, 1), 100) : 500;
+  const filterValues = [...values];
+  const limit = add(size);
+  const offset = add(paged ? (page - 1) * size : 0);
+
+  const { rows } = await pool.query(
+    `SELECT t.*, t.status AS payment_status, u.full_name AS cashier_name, tb.table_number, b.branch_name,
+            COUNT(*) OVER() AS total_count
+      ${from} ${where}
+      ORDER BY t.transaction_at DESC, t.transaction_id DESC
+      LIMIT ${limit} OFFSET ${offset}`,
     values
   );
-  return rows;
+  if (!paged) return rows.map(({ total_count, ...r }) => r);
+
+  let total = rows.length ? Number(rows[0].total_count) : 0;
+  if (!rows.length && page > 1) {
+    const { rows: [c] } = await pool.query(`SELECT COUNT(*)::int AS n ${from} ${where}`, filterValues);
+    total = c.n;
+  }
+  return { items: rows.map(({ total_count, ...r }) => r), total, page, page_size: size };
 }
 
 async function getOrderById(id) {
