@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Armchair, FilterX, RefreshCw } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTables } from "../../hooks/useTables";
 import TableTile, { getTableTone } from "../../components/tables/TableTile";
@@ -79,7 +79,16 @@ export default function TablesView() {
       {!isLoading && !error && tables.length === 0 && (
         <p className="loading-text">No tables are set up for this branch yet. Ask the owner to add them in Branch Management.</p>
       )}
-      {tables.length > 0 && visible.length === 0 && <p className="loading-text">No tables match this filter.</p>}
+      {tables.length > 0 && visible.length === 0 && (
+        <div className="orders-empty">
+          <Armchair size={32} aria-hidden="true" />
+          <p className="orders-empty__title">No {filter} tables</p>
+          <p>There are no {filter} tables right now.</p>
+          <button type="button" className="orders-clear" onClick={() => setFilter("all")}>
+            <FilterX size={16} aria-hidden="true" /> Show all tables
+          </button>
+        </div>
+      )}
 
       <div className="tt-grid">
         {visible.map((t) => (

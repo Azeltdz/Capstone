@@ -105,7 +105,7 @@
 }
 .pos-steps__item.is-current { color: var(--primary); }
 .pos-steps__item.is-current .pos-steps__num { background: var(--primary); border-color: var(--primary); color: #fff; }
-.pos-steps__item.is-done .pos-steps__num { background: var(--green); border-color: var(--green); color: #fff; }
+.pos-steps__item.is-done .pos-steps__num { background: var(--primary-dark); border-color: var(--primary-dark); color: #fff; }
 
 .back-link {
   display: inline-flex;
@@ -1367,6 +1367,24 @@
 }
 .dd-select:disabled { background-color: #f3f4f6; color: #9ca3af; cursor: not-allowed; }
 
+/* Delivery form: label, "Required" marker, and the counter inside the input */
+.dd-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.125rem 0.5rem; }
+.dd-req { font-size: 1.125rem; font-weight: 700; line-height: 1; color: var(--red); }
+
+.dd-control { position: relative; display: flex; flex-direction: column; }
+.dd-control > .cart-input { width: 100%; }
+.dd-control:has(.dd-count) > .cart-input { padding-right: 4.25rem; }
+.dd-count {
+  position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%);
+  pointer-events: none; font-size: 0.75rem; color: #9ca3af; font-variant-numeric: tabular-nums;
+}
+.dd-count[data-low="true"] { color: #b45309; font-weight: 600; }
+
+/* Problem state: red border plus text, so colour is never the only signal */
+.delivery-modal [aria-invalid="true"] { border-color: #dc2626; }
+.dd-money:has([aria-invalid="true"]) { border-color: #dc2626; }
+.delivery-modal .field-error { margin: 0.25rem 0 0; color: var(--red); font-size: var(--fs-sm); }
+
 /* Cart: single Edit Delivery button */
 .cart-context[hidden], .cart-field[hidden] { display: none; }
 .cart-edit-delivery {
@@ -1592,7 +1610,7 @@
   cursor: pointer;
 }
 .orders-tabs__tab:hover { color: var(--primary); }
-.orders-tabs__tab[aria-checked="true"] { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.18); }
+.orders-tabs__tab[aria-checked="true"] { background: #fff; color: var(--text-primary); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.18); }
 .orders-tabs__tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 
 /* filter row */

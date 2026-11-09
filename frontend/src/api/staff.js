@@ -20,3 +20,7 @@ export function deactivateStaff(id) {
 export function activateStaff(id) {
   return apiFetch(`/api/staff/${id}/activate`, { method: "PATCH" });
 }
+
+export function resetStaffPassword(id) {
+  return apiFetch(`/api/staff/${id}/reset-password`, { method: "POST" });
+}

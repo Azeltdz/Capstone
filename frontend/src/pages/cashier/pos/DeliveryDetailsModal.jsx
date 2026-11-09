@@ -3,7 +3,7 @@ import { Bike, ShoppingBag, X } from "lucide-react";
 import { useModal } from "../../../hooks/useModal";
 import { usePhAddress } from "../../../hooks/usePhAddress";
 import {
-  cleanMoney, cleanPhone, cleanText, formatPhone, inMinutes, manilaParts, validateDelivery, firstErrorKey,
+  cleanMoney, cleanPhone, cleanText, formatPhone, inMinutes, manilaParts, validateDelivery, firstErrorKey, FIELD_LABELS, REQUIRED,
 } from "../../../validation/delivery";
 
 const PRESETS = [
@@ -12,15 +12,30 @@ const PRESETS = [
   { label: "In 2 hours", minutes: 120 },
 ];
 
-function Field({ id, label, hint, error, children }) {
+const left = (max, value, unit) => ({ left: Math.max(0, max - value.length), unit, warn: unit === "digit" ? -1 : 10 });
+
+function Field({ id, label, hint, count, error, children }) {
+  // An empty required field shows "* Required" beside its label instead of a sentence under it
+  const isRequired = error === REQUIRED;
   return (
     <div className="cart-field dd-field">
-      <label className="cart-field__label" htmlFor={id}>
+      <label className="cart-field__label dd-label" htmlFor={id}>
         {label}
         {hint && <span className="cart-field__hint">{hint}</span>}
+        {isRequired && (
+          <span className="dd-req">
+            <span aria-hidden="true">*</span>
+            <span className="sr-only"> required</span>
+          </span>
+        )}
       </label>
-      {children}
-      {error && <p className="field-error" id={`${id}-err`} role="alert">{error}</p>}
+      <div className="dd-control">
+        {children}
+        {count && (
+          <span className="dd-count" data-low={count.left <= count.warn} aria-hidden="true">{count.left} left</span>
+        )}
+      </div>
+      {error && !isRequired && <p className="field-error" id={`${id}-err`} role="alert">{error}</p>}
     </div>
   );
 }
@@ -59,7 +74,14 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
   const errors = useMemo(() => validateDelivery(v), [v]);
   const isDelivery = v.fulfilment === "delivery";
   const set = (patch) => setV((p) => ({ ...p, ...patch }));
-  const err = (k) => ((submitted || touched[k]) && errors[k]) || "";
+  const err = (k) => {
+    const msg = errors[k];
+    // City and Barangay are greyed out until the field above is chosen, so don't flag them yet
+    const locked = (k === "city" && !v.province) || (k === "barangay" && !v.city);
+    if (!msg || locked) return "";
+    if (msg === REQUIRED) return submitted ? msg : ""; // empty required fields: only after Continue is pressed
+    return submitted || touched[k] ? msg : ""; // wrong format: after the field is left
+  };
   const blur = (k) => () => setTouched((t) => ({ ...t, [k]: true }));
   const today = manilaParts(new Date()).date;
   const maxDate = manilaParts(new Date(Date.now() + 30 * 86400000)).date;
@@ -69,23 +91,28 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
   const cities = ph && v.province ? Object.keys(ph[v.province] ?? {}) : [];
   const barangays = ph && v.province && v.city ? ph[v.province]?.[v.city] ?? [] : [];
 
+  const missing = Object.keys(errors);
+  const valid = missing.length === 0;
+
+  function focusField(key) {
+    const el = document.getElementById(id(key === "when" ? "date" : key));
+    if (!el) return;
+    if (el.disabled) return focusField(key === "barangay" ? "city" : "province");
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({
+      block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  }
+
   function submit(e) {
     e.preventDefault();
     setSubmitted(true);
-    if (Object.keys(errors).length === 0) {
+    if (valid) {
       onSubmit(v);
       return;
     }
-    // Take the cashier straight to the first field that needs fixing
-    const key = firstErrorKey(errors);
-    const el = document.getElementById(id(key === "when" ? "date" : key));
-    if (el) {
-      el.focus({ preventScroll: true });
-      el.scrollIntoView({
-        block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
-    }
+    focusField(firstErrorKey(errors)); // take the cashier to the first field to fix
   }
 
   return (
@@ -110,23 +137,26 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
         </div>
 
         <div className="delivery-modal__body">
+          <p className="sr-only" role="status" aria-live="polite">
+            {submitted && !valid ? `${missing.length} ${missing.length === 1 ? "field needs" : "fields need"} attention: ${missing.map((k) => FIELD_LABELS[k]).join(", ")}.` : ""}
+          </p>
           <section className="dd-section" aria-labelledby={id("h-customer")}>
             <h4 className="dd-section__title" id={id("h-customer")}>Customer</h4>
             <div className="dd-grid">
-              <Field id={id("name")} label="Name" hint="Optional" error={err("name")}>
+              <Field id={id("name")} label="Name" hint="Optional" count={left(100, v.name, "character")} error={err("name")}>
                 <input id={id("name")} className="cart-input" type="text" autoComplete="name" autoFocus
                   maxLength={100} placeholder="Maria Santos" value={v.name}
                   onChange={(e) => set({ name: cleanText(e.target.value) })} onBlur={blur("name")}
                   aria-invalid={!!err("name")} aria-describedby={err("name") ? `${id("name")}-err` : undefined} />
               </Field>
-              <Field id={id("phone")} label="Contact Number" error={err("phone")}>
+              <Field id={id("phone")} label="Contact Number" required error={err("phone")}>
                 <input id={id("phone")} className="cart-input" type="tel" inputMode="tel" autoComplete="tel"
                   placeholder="0917 123 4567" value={formatPhone(v.phone)}
                   onChange={(e) => set({ phone: cleanPhone(e.target.value) })} onBlur={blur("phone")}
                   aria-invalid={!!err("phone")} aria-describedby={err("phone") ? `${id("phone")}-err` : undefined} />
               </Field>
             </div>
-            <Field id={id("email")} label="Email" hint="Optional" error={err("email")}>
+            <Field id={id("email")} label="Email" hint="Optional" count={left(120, v.email, "character")} error={err("email")}>
               <input id={id("email")} className="cart-input" type="email" inputMode="email" autoComplete="email"
                 maxLength={120} placeholder="name@example.com" value={v.email}
                 onChange={(e) => set({ email: cleanText(e.target.value).replace(/\s/g, "") })} onBlur={blur("email")}
@@ -151,38 +181,38 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
               <h4 className="dd-section__title" id={id("h-address")}>Address</h4>
               {phFailed && <p className="notice notice--error">Couldn't load the address list. Check the connection and reopen this form.</p>}
               <div className="dd-grid">
-                <Field id={id("province")} label="Province" error={err("province")}>
+                <Field id={id("province")} label="Province" required error={err("province")}>
                   <SelectBox id={id("province")} value={v.province} options={provinces}
                     placeholder={ph ? "Select province" : "Loading…"} disabled={!ph} error={err("province")}
                     onChange={(province) => set({ province, city: "", barangay: "" })} onBlur={blur("province")} />
                 </Field>
-                <Field id={id("city")} label="City / Municipality" error={err("city")}>
+                <Field id={id("city")} label="City / Municipality" required error={err("city")}>
                   <SelectBox id={id("city")} value={v.city} options={cities}
-                    placeholder={v.province ? "Select city or municipality" : "Choose a province first"}
+                    placeholder={v.province ? "Select City or Municipality" : "Choose a province first"}
                     disabled={!v.province} error={err("city")}
                     onChange={(city) => set({ city, barangay: "" })} onBlur={blur("city")} />
                 </Field>
               </div>
-              <Field id={id("barangay")} label="Barangay" error={err("barangay")}>
+              <Field id={id("barangay")} label="Barangay" required error={err("barangay")}>
                 <SelectBox id={id("barangay")} value={v.barangay} options={barangays}
                   placeholder={v.city ? "Select barangay" : "Choose a city or municipality first"}
                   disabled={!v.city} error={err("barangay")}
                   onChange={(barangay) => set({ barangay })} onBlur={blur("barangay")} />
               </Field>
-              <Field id={id("street")} label="Street / House / Building" error={err("street")}>
+              <Field id={id("street")} label="Street / House / Building" required count={left(120, v.street, "character")} error={err("street")}>
                 <input id={id("street")} className="cart-input" type="text" autoComplete="address-line1" maxLength={120}
                   placeholder="House or unit no., street, building" value={v.street}
                   onChange={(e) => set({ street: cleanText(e.target.value) })} onBlur={blur("street")}
                   aria-invalid={!!err("street")} aria-describedby={err("street") ? `${id("street")}-err` : undefined} />
               </Field>
               <div className="dd-grid">
-                <Field id={id("zip")} label="Zip Code" error={err("zip")}>
+                <Field id={id("zip")} label="Zip code" required error={err("zip")}>
                   <input id={id("zip")} className="cart-input" type="text" inputMode="numeric" autoComplete="postal-code"
                     maxLength={4} placeholder="4217" value={v.zip}
                     onChange={(e) => set({ zip: e.target.value.replace(/\D/g, "").slice(0, 4) })} onBlur={blur("zip")}
                     aria-invalid={!!err("zip")} aria-describedby={err("zip") ? `${id("zip")}-err` : undefined} />
                 </Field>
-                <Field id={id("fee")} label="Delivery Fee" error={err("fee")}>
+                <Field id={id("fee")} label="Delivery Fee" required error={err("fee")}>
                   <div className="dd-money">
                     <span aria-hidden="true">₱</span>
                     <input id={id("fee")} type="text" inputMode="decimal" autoComplete="off" placeholder="0.00"
@@ -202,11 +232,11 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
               ))}
             </div>
             <div className="dd-grid">
-              <Field id={id("date")} label="Date" error={err("when")}>
+              <Field id={id("date")} label="Date" required error={err("when")}>
                 <input id={id("date")} className="cart-input" type="date" min={today} max={maxDate} value={v.date}
                   onChange={(e) => set({ date: e.target.value })} onBlur={blur("when")} aria-invalid={!!err("when")} />
               </Field>
-              <Field id={id("time")} label="Time">
+              <Field id={id("time")} label="Time" required>
                 <input id={id("time")} className="cart-input" type="time" step="300" value={v.time}
                   onChange={(e) => set({ time: e.target.value })} onBlur={blur("when")} aria-invalid={!!err("when")} />
               </Field>
@@ -216,7 +246,9 @@ export default function DeliveryDetailsModal({ initial, onSubmit, onClose }) {
 
         <div className="confirm-actions delivery-modal__foot">
           <button type="button" className="btn-outline" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn-solid">{initial ? "Save details" : "Continue to menu"}</button>
+          <button type="submit" className="btn-solid">
+            {initial ? "Save details" : "Continue to Menu"}
+          </button>
         </div>
       </form>
     </div>

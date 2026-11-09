@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getStaff, createStaff, updateStaff, deactivateStaff, activateStaff } from "../api/staff";
+import { getStaff, createStaff, updateStaff, deactivateStaff, activateStaff, resetStaffPassword } from "../api/staff";
 
 export function useStaffList() {
   return useQuery({ queryKey: ["staff"], queryFn: () => getStaff() });
@@ -31,4 +31,12 @@ export function useDeactivateStaff() {
 export function useActivateStaff() {
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: activateStaff, onSuccess: () => invalidateStaffAndBranches(queryClient) });
+}
+
+export function useResetStaffPassword() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: resetStaffPassword,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["staff"] }),
+  });
 }

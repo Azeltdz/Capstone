@@ -227,7 +227,7 @@ async function getReport(f) {
     ),
     pool.query(
       `SELECT COUNT(*) AS count, COALESCE(SUM(t.total_amount), 0) AS amount
-        FROM transactions t WHERE ${voided.where}`,
+        FROM transactions t WHERE ${voided.where} AND t.merged_into IS NULL`,
       voided.values
     ),
     pool.query(

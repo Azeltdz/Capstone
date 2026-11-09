@@ -45,11 +45,11 @@ async function getBranch(req, res, next) {
 // POST /api/branches  (owner only)
 async function addBranch(req, res, next) {
   try {
-    const { branch_name, location, contact_number, table_count } = req.body;
+    const { branch_name, location, contact_number, opens_at, closes_at } = req.body;
     if (!branch_name) {
-      return res.status(400).json({ message: 'branch_name is required' });
+      return res.status(400).json({ message: 'Branch_name is required' });
     }
-    const branch = await createBranch({ branch_name, location, contact_number, table_count });
+    const branch = await createBranch({ branch_name, location, contact_number, opens_at, closes_at });
     res.status(201).json({ message: 'Branch created', branch });
   } catch (err) {
     next(err);

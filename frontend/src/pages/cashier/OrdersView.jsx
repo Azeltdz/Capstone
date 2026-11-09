@@ -164,7 +164,7 @@ function OrderDetailsModal({ orderId, onClose }) {
                     </div>
                     <div>
                       <dt>Phone</dt>
-                      <dd><a href={`tel:${order.delivery.phone}`}>{formatPhone(order.delivery.phone)}</a></dd>
+                      <dd>{formatPhone(order.delivery.phone)}</dd>
                     </div>
                     {order.delivery.email && <div><dt>Email</dt><dd>{order.delivery.email}</dd></div>}
                     {order.delivery.fulfilment === "delivery" && (

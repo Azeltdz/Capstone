@@ -35,7 +35,8 @@ app.use(cors({ origin: config.clientUrl.split(',').map((o) => o.trim()).filter(B
 
 app.use(express.json());
 
-app.use(morgan('dev'));
+// app.use(morgan('dev'));
+if (config.nodeEnv !== 'test') app.use(morgan('dev'));
 
 // Root endpoint
 app.get('/', (req, res) => {

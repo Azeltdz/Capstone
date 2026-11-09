@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { format } from "date-fns";
 import {
   AlertTriangle, Clock, Filter, FilterX, Pencil, Power, RefreshCw, Search, SearchX, ShieldCheck, Store,
-  UserCheck, UserPlus, Users, X,
+  UserCheck, UserPlus, Users, X, Check, Copy, KeyRound
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import Dialog from "../../components/Dialog";
@@ -17,6 +17,7 @@ import {
   useUpdateStaff,
   useDeactivateStaff,
   useActivateStaff,
+  useResetStaffPassword,
 } from "../../hooks/useStaff";
 import { initialsOf } from "../../utils/format";
 
@@ -110,6 +111,12 @@ export default function StaffView() {
   const [busyId, setBusyId] = useState(null);
   const [confirmRow, setConfirmRow] = useState(null);
   const [confirmError, setConfirmError] = useState("");
+
+  const resetStaff = useResetStaffPassword();
+  const [resetRow, setResetRow] = useState(null);
+  const [resetResult, setResetResult] = useState(null); // { password, expires_at }
+  const [resetError, setResetError] = useState("");
+  const [copied, setCopied] = useState(false);
 
   function branchName(branchId) {
     return branches.find((b) => b.branch_id === branchId)?.branch_name || "—";
@@ -208,6 +215,39 @@ export default function StaffView() {
       setConfirmError(err.message || "Something went wrong. Please try again.");
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function askReset(row) {
+    setResetError("");
+    setResetResult(null);
+    setCopied(false);
+    setResetRow(row);
+  }
+
+  function closeReset() {
+    if (resetStaff.isPending) return;
+    setResetRow(null);
+    setResetResult(null);
+  }
+
+  async function confirmReset() {
+    setResetError("");
+    try {
+      const data = await resetStaff.mutateAsync(resetRow.user_id);
+      setResetResult({ password: data.temporary_password, expires_at: data.expires_at });
+    } catch (err) {
+      setResetError(err.message || "Couldn't reset the password. Please try again.");
+    }
+  }
+
+  async function copyPassword() {
+    try {
+      await navigator.clipboard.writeText(resetResult.password);
+      setCopied(true);
+      toast.success("Password copied");
+    } catch {
+      toast.error("Couldn't copy. Select the password and copy it by hand.");
     }
   }
 
@@ -391,6 +431,7 @@ export default function StaffView() {
                               <span className="staff-name">
                                 {row.full_name}
                                 {isSelf && <span className="ui-chip ui-chip--neutral">You</span>}
+                                {row.must_change_password && <span className="ui-chip ui-chip--warn">Reset pending</span>}
                               </span>
                               <span className="staff-sub">@{row.user_name}</span>
                             </span>
@@ -424,6 +465,15 @@ export default function StaffView() {
                               >
                                 <Power size={16} aria-hidden="true" />
                                 {row.is_active ? "Deactivate" : "Activate"}
+                              </button>
+                              <button
+                                type="button"
+                                className="ui-icon-btn"
+                                onClick={() => askReset(row)}
+                                aria-label={`Reset password for ${row.full_name}`}
+                                title="Reset password"
+                              >
+                                <KeyRound size={18} aria-hidden="true" />
                               </button>
                             </div>
                           )}
@@ -589,6 +639,60 @@ export default function StaffView() {
               )}
 
             <FormError message={confirmError} />
+          </div>
+        </Dialog>
+      )}
+      {/* ----- reset password ----- */}
+      {resetRow && (
+        <Dialog
+          title={resetResult ? "Temporary password ready" : "Reset password?"}
+          size="sm"
+          role="alertdialog"
+          busy={resetStaff.isPending}
+          onClose={closeReset}
+          footer={
+            resetResult ? (
+              <button type="button" className="ui-btn ui-btn--primary" onClick={closeReset} autoFocus>Done</button>
+            ) : (
+              <>
+                <button type="button" className="ui-btn" onClick={closeReset} disabled={resetStaff.isPending}>Cancel</button>
+                <button type="button" className="ui-btn ui-btn--primary" onClick={confirmReset} disabled={resetStaff.isPending} autoFocus>
+                  <KeyRound size={16} aria-hidden="true" />
+                  {resetStaff.isPending ? "Working…" : "Reset password"}
+                </button>
+              </>
+            )
+          }
+        >
+          <div className="ui-form">
+            {resetResult ? (
+              <>
+                <p className="ui-message">
+                  Give this to <strong>{resetRow.full_name}</strong> in person. It works for 24 hours, and they will choose
+                  their own password the next time they sign in.
+                </p>
+                <div className="staff-temp">
+                  <code className="staff-temp__code">{resetResult.password}</code>
+                  <button type="button" className="ui-btn" onClick={copyPassword}>
+                    {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                    {copied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <p className="dash-alert dash-alert--warn" role="status">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>This is the only time it is shown. If it's lost, reset the password again.</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="ui-message">
+                  <strong>{resetRow.full_name}</strong> (@{resetRow.user_name}) will be signed out everywhere and given a
+                  temporary password. They must choose a new one the next time they sign in. Nothing else about the
+                  account changes.
+                </p>
+                <FormError message={resetError} />
+              </>
+            )}
           </div>
         </Dialog>
       )}

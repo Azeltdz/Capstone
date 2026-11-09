@@ -16,16 +16,21 @@ export function useMenuCategories() {
 
   const categories = useMemo(() => {
     if (!items) return [];
-    const counts = {};
+    // Each category takes the lowest menu id among its dishes, so the tabs follow the order the menu was built in
+    const byName = new Map();
     for (const item of items) {
-      counts[item.category] = (counts[item.category] || 0) + 1;
+      const id = Number(item.menu_id ?? item.item_id);
+      const cur = byName.get(item.category);
+      if (cur) {
+        cur.itemCount += 1;
+        cur.menu_id = Math.min(cur.menu_id, id);
+      } else {
+        byName.set(item.category, { key: item.category, name: item.category, itemCount: 1, menu_id: id });
+      }
     }
-    return Object.entries(counts).map(([name, itemCount]) => ({
-      key: name,
-      name,
-      itemCount,
-      ...getCategoryMeta(name),
-    }));
+    return [...byName.values()]
+      .sort((a, b) => a.menu_id - b.menu_id)
+      .map((c) => ({ ...getCategoryMeta(c.name), ...c }));
   }, [items]);
 
   return { categories, isLoading, error };

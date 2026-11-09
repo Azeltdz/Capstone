@@ -1,9 +1,9 @@
 // src/pages/owner/InventoryView.jsx
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { format } from "date-fns";
 import {
-  AlertTriangle, Boxes, CircleCheck, Clock, Filter, FilterX, History as HistoryIcon, Info, PackageCheck,
-  PackagePlus, PackageSearch, Pencil, Plus, RefreshCw, Search, Store, Trash2, Truck, Wallet, X, SlidersHorizontal,
+  AlertTriangle, Boxes, CircleCheck, Clock, Filter, FilterX, History as HistoryIcon, Info, PackageCheck, PackagePlus, 
+  PackageSearch, Pencil, Plus, RefreshCw, Search, Store, Trash2, Truck, Wallet, X, SlidersHorizontal, Scale
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import Dialog from "../../components/Dialog";
@@ -18,7 +18,7 @@ import {
 } from "../../hooks/useInventory";
 import { useSettings } from "../../hooks/useSettings";
 import { useAllocation } from "../../hooks/useAnalytics";
-import { UNIT_OPTIONS } from "../../constants/units";
+import { UNIT_OPTIONS, convert } from "../../constants/units";
 import { formatPeso } from "../../utils/format";
 import StockModal from "./inventory/StockModal";
 import MovementsModal from "./inventory/MovementsModal";
@@ -39,12 +39,29 @@ function stockPercent(item) {
   return Math.max(6, Math.min(100, pct));
 }
 
+// "Larger units" shows g as kg and mL as L. Stored values never change, so recipes and the ledger stay correct.
+const LARGER = { g: "kg", mL: "L" };
+
+function displayStock(value, unit, larger) {
+  const target = larger ? LARGER[unit] : null;
+  if (!target) return { value: Number(value), unit };
+  const converted = convert(Number(value), unit, target);
+  return { value: Math.round(converted * 1000) / 1000, unit: target };
+}
+
 export default function InventoryView() {
   const [searchInput, setSearchInput] = useState("");
   const [branch, setBranch] = useState("all");
   const [status, setStatus] = useState("all");
   const [stockTarget, setStockTarget] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
+
+  const [larger, setLarger] = useState(() => {
+    try { return localStorage.getItem("inv-larger-units") === "1"; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("inv-larger-units", larger ? "1" : "0"); } catch { /* private mode */ }
+  }, [larger]);
 
   const { data: branches = [] } = useBranches();
   const { data: items = [], isLoading, error, refetch, isFetching, dataUpdatedAt } = useInventoryList(branch);
@@ -345,6 +362,14 @@ export default function InventoryView() {
                 </button>
               )}
             </div>
+            <div className="ui-segment inv-units" role="radiogroup" aria-label="Show weights and volumes in">
+              <button type="button" role="radio" aria-checked={!larger} className="ui-segment__option" onClick={() => setLarger(false)}>
+                g / mL
+              </button>
+              <button type="button" role="radio" aria-checked={larger} className="ui-segment__option" onClick={() => setLarger(true)}>
+                <Scale size={16} aria-hidden="true" /> kg / L
+              </button>
+            </div>
             <button type="button" className="ui-btn" onClick={() => setStockTarget({ item: null, type: "restock" })}>
               <Truck size={16} aria-hidden="true" /> Log delivery
             </button>
@@ -401,6 +426,8 @@ export default function InventoryView() {
                 <tbody>
                   {pageRows.map((item) => {
                     const low = item.status === "Low";
+                    const onHand = displayStock(item.quantity_on_hand, item.unit, larger);
+                    const reorder = displayStock(item.reorder_threshold, item.unit, larger);
                     return (
                       <tr key={item.inventory_id} className={`inv-row${low ? " inv-row--low" : ""}`}>
                         <td className="inv-td--name">
@@ -408,11 +435,11 @@ export default function InventoryView() {
                           {showBranchCol && <span className="inv-sub">{item.branch_name}</span>}
                         </td>
                         <td data-label="On hand">
-                          <span className={`inv-qty${low ? " is-low" : ""}`}>{Math.round(item.quantity_on_hand)}</span>{" "}
-                          <span className="inv-unit">{item.unit}</span>
+                          <span className={`inv-qty${low ? " is-low" : ""}`}>{onHand.value}</span>{" "}
+                          <span className="inv-unit">{onHand.unit}</span>
                         </td>
                         <td data-label="Reorder level">
-                          {Math.round(item.reorder_threshold)} <span className="inv-unit">{item.unit}</span>
+                          {reorder.value} <span className="inv-unit">{reorder.unit}</span>
                         </td>
                         <td data-label="Stock level">
                           <span

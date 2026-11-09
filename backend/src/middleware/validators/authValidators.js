@@ -23,4 +23,10 @@ const loginRules = [
   validate,
 ];
 
-module.exports = { registerRules, loginRules };
+const changePasswordRules = [
+  body('current_password').isString().notEmpty().withMessage('Enter your current password'),
+  body('new_password').isString().isLength({ min: 6, max: 72 }).withMessage('New password must be 6 to 72 characters'),
+  validate,
+];
+
+module.exports = { registerRules, loginRules, changePasswordRules };

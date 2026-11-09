@@ -1,9 +1,12 @@
 const { Pool } = require('pg');
 const config = require('./config');
 
+// Connection-level errors: the client is thrown away instead of going back to the pool.
+const TRANSIENT = /connection terminated|ECONNRESET|ETIMEDOUT|EPIPE|server closed the connection|timeout/i;
+
 const pool = new Pool({
   connectionString: config.databaseURI,
-  ssl: { rejectUnauthorized: false }
+  ssl: config.dbSsl ? { rejectUnauthorized: false } : false
 });
 
 pool.on('error', (err) => {

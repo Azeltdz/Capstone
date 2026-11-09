@@ -95,7 +95,9 @@ export default function MenuStep({ cart, onQtyChange, onBack }) {
   const [activeCategory, setActiveCategory] = useState(null);
   const [query, setQuery] = useState(""); // the search box is not connected to the item list yet
   const { categories, isLoading: categoriesLoading, error: categoriesError } = useMenuCategories();
-  const effectiveCategory = activeCategory ?? categories[0]?.key ?? null;
+  const sortedCategories = categories;
+
+  const effectiveCategory = activeCategory ?? sortedCategories[0]?.key ?? null;
   const { data: allItems = [], isLoading: itemsLoading, error: itemsError } = useMenuItems();
 
   const term = query.trim().toLowerCase();
@@ -147,7 +149,7 @@ export default function MenuStep({ cart, onQtyChange, onBack }) {
       </div>
 
       <CategoryTabs
-        categories={categories}
+        categories={sortedCategories}
         activeKey={searching ? null : effectiveCategory}
         onSelect={(key) => { setActiveCategory(key); setQuery(""); }}
         loading={categoriesLoading}

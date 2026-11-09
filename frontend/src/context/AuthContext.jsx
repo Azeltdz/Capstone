@@ -2,6 +2,7 @@
 import { createContext, useContext, useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../api/client";
+import ForcePasswordChange from "../components/ForcePasswordChange";
 
 const AuthContext = createContext(null);
 
@@ -30,13 +31,28 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
+  // Used after a password change: swaps in the fresh token and clears the "must change" flag.
+  const applySession = useCallback((token, nextUser) => {
+    sessionStorage.setItem("token", token);
+    sessionStorage.setItem("user", JSON.stringify(nextUser));
+    setUser(nextUser);
+  }, []);
+
   const logout = useCallback(() => {
     sessionStorage.clear();
     queryClient.clear();
     setUser(null);
   }, [queryClient]);
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, login, logout, applySession }}>
+      {user?.must_change_password ? (
+        <ForcePasswordChange user={user} onDone={applySession} onSignOut={logout} />
+      ) : (
+        children
+      )}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

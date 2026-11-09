@@ -1,4 +1,6 @@
-const { getAllStaff, getStaffByBranch, findUserById, updateUser } = require('../models/userModel');
+const crypto = require('crypto');
+const bcrypt = require('bcrypt');
+const { getAllStaff, getStaffByBranch, findUserById, updateUser, resetUserPassword } = require('../models/userModel');
 const { createStaffAccount } = require('../services/userService');
 const { invalidateUserCache } = require('../middleware/authMiddleware');
 const { getBranchById } = require ('../models/branchModel');
@@ -92,4 +94,34 @@ async function activateStaff(req, res, next) {
   }
 }
 
-module.exports = { listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff };
+// No look-alike characters (0, O, 1, l, I, o), so it can be read out or typed without mistakes.
+const TEMP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+const generateTempPassword = (length = 10) =>
+  Array.from({ length }, () => TEMP_ALPHABET[crypto.randomInt(TEMP_ALPHABET.length)]).join('');
+
+// POST /api/staff/:id/reset-password  (owner only)
+async function resetStaffPassword(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (Number(id) === req.user.user_id) {
+      return res.status(400).json({ message: 'Use Change password to update your own password' });
+    }
+    if (!(await findUserById(id))) return res.status(404).json({ message: 'Staff not found' });
+
+    const temporary_password = generateTempPassword();
+    const staff = await resetUserPassword({
+      id,
+      hashedPassword: await bcrypt.hash(temporary_password, 10),
+      resetBy: req.user.user_id,
+      changedAt: new Date(),
+    });
+    invalidateUserCache(id);
+
+    // The plain password is returned this one time and never stored.
+    res.json({ message: 'Password reset', staff, temporary_password, expires_at: staff.temp_password_expires_at });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff, resetStaffPassword };

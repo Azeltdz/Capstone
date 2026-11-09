@@ -1,7 +1,4 @@
 node_modules
 .env
-
-tests
-.env.test.example
-vitest.unit.config.mjs
-vitest.integration.config.mjs
+.env.test
+backup_*.sql

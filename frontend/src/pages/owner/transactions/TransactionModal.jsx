@@ -1,11 +1,12 @@
 import { createPortal } from "react-dom";
 import { format } from "date-fns";
-import { X } from "lucide-react";
+import { Bike, ShoppingBag, X } from "lucide-react";
 import { useOrder } from "../../../hooks/useOrders";
 import { useModal } from "../../../hooks/useModal";
 import PrintReceiptButton from "../../../components/receipt/PrintReceiptButton";
 import StatusBadge from "../../../components/StatusBadge";
 import { formatOrderNumber, formatPeso, ORDER_TYPE_LABELS, paymentLabel } from "../../../utils/format";
+import { formatPhone, formatSavedAddress } from "../../../validation/delivery";
 
 export default function TransactionModal({ orderId, onClose }) {
   useModal(onClose);
@@ -54,6 +55,36 @@ export default function TransactionModal({ orderId, onClose }) {
                 {order.pwd_name && <div><dt>PWD</dt><dd>{order.pwd_name} · ID {order.pwd_id_number}</dd></div>}
               </dl>
 
+              {order.delivery && (
+                <section
+                  className="txn-delivery"
+                  aria-label={order.delivery.fulfilment === "delivery" ? "Delivery details" : "Pickup details"}
+                >
+                  <h4 className="txn-delivery__title">
+                    {order.delivery.fulfilment === "delivery"
+                      ? <><Bike size={16} aria-hidden="true" /> Delivery</>
+                      : <><ShoppingBag size={16} aria-hidden="true" /> Pickup</>}
+                  </h4>
+                  <dl className="txn-facts">
+                    <div>
+                      <dt>{order.delivery.fulfilment === "delivery" ? "Deliver at" : "Pickup at"}</dt>
+                      <dd>{format(new Date(order.delivery.requested_at), "MMM d, yyyy · h:mm a")}</dd>
+                    </div>
+                    <div>
+                      <dt>Phone</dt>
+                      <dd><a href={`tel:${order.delivery.phone}`}>{formatPhone(order.delivery.phone)}</a></dd>
+                    </div>
+                    {order.delivery.email && <div><dt>Email</dt><dd>{order.delivery.email}</dd></div>}
+                    {order.delivery.fulfilment === "delivery" && (
+                      <div className="txn-delivery__wide">
+                        <dt>Address</dt>
+                        <dd>{formatSavedAddress(order.delivery)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+              )}
+
               {order.items.length > 0 ? (
                 <ul className="txn-items">
                   {order.items.map((it) => (
@@ -68,6 +99,12 @@ export default function TransactionModal({ orderId, onClose }) {
                       <span className="txn-items__amount">{formatPeso(it.subtotal)}</span>
                     </li>
                   ))}
+                  {Number(order.delivery_fee) > 0 && (
+                    <li className="txn-items__row">
+                      <span className="txn-items__name">Delivery fee</span>
+                      <span className="txn-items__amount">{formatPeso(order.delivery_fee)}</span>
+                    </li>
+                  )}
                 </ul>
               ) : (
                 <p className="txn-modal__note">No item details available.</p>

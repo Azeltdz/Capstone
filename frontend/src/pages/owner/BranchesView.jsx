@@ -1,7 +1,8 @@
 // src/pages/owner/BranchesView.jsx
 import { useState } from "react";
+import { format } from "date-fns";
 import {
-  AlertTriangle, Armchair, Banknote, Flag, MapPin, Pencil, Phone, Plus, Power, RotateCcw, Store, Trash2, Users,
+  AlertTriangle, Armchair, Banknote, Flag, MapPin, Pencil, Phone, Plus, Power, RotateCcw, Store, Trash2, Users, Clock,
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
 import Dialog from "../../components/Dialog";
@@ -14,7 +15,31 @@ import {
 import { formatPeso } from "../../utils/format";
 import ManageTablesModal from "./branches/ManageTablesModal";
 
-const EMPTY_FORM = { branch_name: "", location: "", contact_number: "" };
+const EMPTY_FORM = { branch_name: "", location: "", contact_number: "", opens_at: "", closes_at: "" };
+
+function formatHour(t) {
+  if (!t) return "";
+  const [h, m] = t.slice(0, 5).split(":").map(Number);
+  return format(new Date(2000, 0, 1, h, m), "h:mm a");
+}
+
+const toMinutes = (t) => {
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+};
+
+// Returns { error } when the times can't be saved, or { note } describing an overnight shift.
+function checkHours(opens, closes) {
+  if (!opens && !closes) return {};
+  if (!opens || !closes) return { error: "Set both an opening and a closing time, or leave both empty." };
+  const open = toMinutes(opens);
+  const close = toMinutes(closes);
+  if (open === close) return { error: "Opening and closing time can't be the same." };
+  const span = close > open ? close - open : close - open + 1440;
+  if (span > 20 * 60) return { error: "A shift can't be longer than 20 hours." };
+  const hours = Math.round((span / 60) * 10) / 10;
+  return { note: close < open ? `Overnight shift: closes the next morning (${hours} hours open).` : `${hours} hours open.` };
+}
 
 function statusFor(branch) {
   if (!branch.is_active) return { label: "Deactivated", variant: "neutral", card: "br-card--off" };
@@ -66,6 +91,8 @@ export default function BranchesView() {
       branch_name: branch.branch_name,
       location: branch.location || "",
       contact_number: branch.contact_number || "",
+      opens_at: (branch.opens_at || "").slice(0, 5),
+      closes_at: (branch.closes_at || "").slice(0, 5),
     });
     setFormError("");
     setModalOpen(true);
@@ -84,7 +111,9 @@ export default function BranchesView() {
     setFormError("");
     setSaving(true);
     try {
-      if (!form.branch_name.trim()) throw new Error("Branch name is required.");
+      if (!form.branch_name.trim()) throw new Error("Branch Name is required.");
+      const hoursCheck = checkHours(form.opens_at, form.closes_at);
+      if (hoursCheck.error) throw new Error(hoursCheck.error);
       if (editingId == null) {
         await createBranch.mutateAsync(form);
       } else {
@@ -137,19 +166,21 @@ export default function BranchesView() {
   }
 
   const active = branches.filter((b) => b.is_active);
-  const totalStaff = active.reduce((n, b) => n + (b.staff_count || 0), 0);
+  const totalStaff = active.reduce((n, b) => n + Number(b.staff_count || 0), 0);
   const totalSales = active.reduce((n, b) => n + Number(b.sales_today || 0), 0);
   const flaggedCount = active.filter((b) => b.flagged).length;
   const ready = !isLoading && !(error && branches.length === 0);
+
+  const hoursCheck = checkHours(form.opens_at, form.closes_at);
 
   return (
     <div className="br-page">
       {/* ----- summary ----- */}
       {ready && (
         <section className="kpi-grid" aria-label="Branch summary">
-          <StatCard icon={Store} tone="navy" label="Active branches" value={active.length} change={`${branches.length - active.length} deactivated`} changeType="muted" />
-          <StatCard icon={Users} tone="blue" label="Staff" value={totalStaff} change="Across active branches" changeType="muted" />
-          <StatCard icon={Banknote} tone="green" label="Today's sales" value={formatPeso(totalSales)} change="Active branches combined" changeType="muted" />
+          <StatCard icon={Store} tone="navy" label="Active Branches" value={active.length} change={`${branches.length - active.length} deactivated`} changeType="muted" />
+          <StatCard icon={Users} tone="blue" label="Total Staff" value={totalStaff} change="Across active Branches" changeType="muted" />
+          <StatCard icon={Banknote} tone="green" label="Today's Sales" value={formatPeso(totalSales)} change="Active Branches combined" changeType="muted" />
           <StatCard
             icon={Flag}
             tone="orange"
@@ -230,6 +261,11 @@ export default function BranchesView() {
                   <Phone size={14} aria-hidden="true" /> {b.contact_number || "No contact number"}
                 </p>
 
+                <p className="br-card__line">
+                  <Clock size={14} aria-hidden="true" />{" "}
+                  {b.opens_at && b.closes_at ? `${formatHour(b.opens_at)} to ${formatHour(b.closes_at)}` : "No opening hours set"}
+                </p>
+
                 <div className="br-card__actions">
                   {b.is_active ? (
                     <>
@@ -296,7 +332,7 @@ export default function BranchesView() {
           footer={
             <>
               <button type="button" className="ui-btn" onClick={closeModal} disabled={saving}>Cancel</button>
-              <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
+              <button type="submit" className="ui-btn ui-btn--primary" disabled={saving || !!hoursCheck.error}>
                 {saving ? "Saving…" : editingId == null ? "Create branch" : "Save changes"}
               </button>
             </>
@@ -337,6 +373,40 @@ export default function BranchesView() {
                 placeholder="09XX-XXX-XXXX"
               />
             </label>
+
+            <div className="ui-row">
+              <label className="ui-field">
+                <span className="ui-field__label">Opens at <span className="ui-field__hint">Optional</span></span>
+                <input
+                  className="ui-input"
+                  type="time"
+                  value={form.opens_at}
+                  aria-invalid={!!hoursCheck.error}
+                  onChange={(e) => handleFormChange("opens_at", e.target.value)}
+                />
+              </label>
+              <label className="ui-field">
+                <span className="ui-field__label">Closes at <span className="ui-field__hint">Optional</span></span>
+                <input
+                  className="ui-input"
+                  type="time"
+                  value={form.closes_at}
+                  aria-invalid={!!hoursCheck.error}
+                  onChange={(e) => handleFormChange("closes_at", e.target.value)}
+                />
+              </label>
+            </div>
+
+            {hoursCheck.error ? (
+              <p className="ui-field__error" role="alert">{hoursCheck.error}</p>
+            ) : hoursCheck.note ? (
+              <p className="ui-note" role="status">{hoursCheck.note}</p>
+            ) : (
+              <p className="ui-note">Leave both empty for no limit. Owners are never limited.</p>
+            )}
+            <p className="ui-note">
+              Cashiers can sign in from 30 minutes before opening until 1 hour after closing, so late bills can be finished.
+            </p>
 
             {editingId != null && (
               <p className="ui-note">

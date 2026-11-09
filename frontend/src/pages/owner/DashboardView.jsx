@@ -1,5 +1,6 @@
 // src/pages/owner/DashboardView.jsx
 import { useCallback, useId, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { Bar } from "react-chartjs-2";
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Title } from "chart.js";
@@ -714,7 +715,9 @@ export default function DashboardView() {
             </div>
           )}
           {notices.length > MAX_NOTICES && (
-            <p className="panel-foot">+{notices.length - MAX_NOTICES} more in Analytics</p>
+            <Link className="dash-more dash-more--block" to="/owner/analytics" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+              +{notices.length - MAX_NOTICES} more in Analytics <ChevronRight size={16} aria-hidden="true" />
+            </Link>
           )}
           <p className="panel-foot">
             {data.recommendations_as_of

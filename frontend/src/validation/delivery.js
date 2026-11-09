@@ -11,7 +11,8 @@ export const cleanText = (s) => s.replace(/[\u0000-\u001F\u007F<>]/g, "");
 export function cleanMoney(s) {
   const c = s.replace(/[^\d.]/g, "");
   const [whole, ...rest] = c.split(".");
-  return rest.length ? `${whole.slice(0, 5)}.${rest.join("").slice(0, 2)}` : whole.slice(0, 5);
+  const w = whole.replace(/^0+(?=\d)/, "").slice(0, 5); // no leading zeros: 00000 -> 0, 007 -> 7
+  return rest.length ? `${w === "" ? "0" : w}.${rest.join("").slice(0, 2)}` : w;
 }
 
 const fmt = new Intl.DateTimeFormat("en-CA", {
@@ -44,25 +45,37 @@ export function formatAddress({ street, barangay, city, province, zip }) {
 export const formatSavedAddress = (d) =>
   formatAddress({ street: d.street, barangay: d.barangay, city: d.city_municipality, province: d.province, zip: d.zip_code });
 
+export const REQUIRED = "This field is required.";
+
+// Names shown in the "fields to complete" list
+export const FIELD_LABELS = {
+  name: "Name", phone: "Tel", email: "Email", province: "Province", city: "City / Municipality",
+  barangay: "Barangay", street: "Street / House / Building", zip: "Zip code", fee: "Delivery fee", when: "Date and time",
+};
+
 export function validateDelivery(v) {
   const e = {};
   const isDelivery = v.fulfilment === "delivery";
   // The name is optional. If it is filled in, it must be at least 2 letters.
-  if (v.name.trim() && v.name.trim().length < 2) e.name = "Enter at least 2 letters, or leave it empty";
-  if (!/^09\d{9}$/.test(v.phone)) e.phone = "Enter an 11-digit Mobile number (0917 123 4567)";
+  if (v.name.trim() && v.name.trim().length < 2) e.name = "Enter at least 2 letters, or leave it empty.";
+  if (!v.phone) e.phone = REQUIRED;
+  else if (!/^09\d{9}$/.test(v.phone)) e.phone = "Enter valid Contact numebr (0917 123 4567)";
   if (v.email.trim() && !EMAIL.test(v.email.trim())) e.email = "Enter a valid Email (name@example.com)";
   if (isDelivery) {
-    if (!v.province) e.province = "Choose a Province";
-    if (!v.city) e.city = "Choose a city or Municipality";
-    if (!v.barangay) e.barangay = "Choose a Barangay";
-    if (!v.street.trim()) e.street = "Enter the House no., Street or Building";
-    if (!/^\d{4}$/.test(v.zip)) e.zip = "Zip Code (4027)";
-    if (!feeOk(v.fee)) e.fee = "Enter the Delivery Fee (0 if free)";
+    if (!v.province) e.province = REQUIRED;
+    if (!v.city) e.city = REQUIRED;
+    if (!v.barangay) e.barangay = REQUIRED;
+    if (!v.street.trim()) e.street = REQUIRED;
+    if (!v.zip) e.zip = REQUIRED;
+    else if (!/^\d{4}$/.test(v.zip)) e.zip = "Zip code has 4 digits.";
+    if (v.fee === "") e.fee = REQUIRED;
+    else if (!feeOk(v.fee)) e.fee = "Enter a peso amount, like 60 or 60.50.";
   }
   const when = Date.parse(toRequestedAt(v.date || "x", v.time || "x"));
-  if (!Number.isFinite(when)) e.when = "Choose a Date and Time";
-  else if (when < Date.now() - 5 * 60000) e.when = "The Time has already passed";
-  else if (when > Date.now() + 30 * 86400000) e.when = "Choose a Date within the Next 30 days";
+  if (!v.date || !v.time) e.when = "Choose a date and time.";
+  else if (!Number.isFinite(when)) e.when = "Choose a valid date and time.";
+  else if (when < Date.now() - 5 * 60000) e.when = "That time has already passed.";
+  else if (when > Date.now() + 30 * 86400000) e.when = "Choose a date within the next 30 days.";
   return e;
 }
 
