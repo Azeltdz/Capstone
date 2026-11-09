@@ -1,70 +1,98 @@
-// src/App.jsx
+
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { LoaderCircle } from "lucide-react";
+
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { CASHIER_LOGIN_PATH, OWNER_LOGIN_PATH } from "./constants/routes";
+
+import {
+  CASHIER_LOGIN_PATH,
+  OWNER_LOGIN_PATH,
+} from "./constants/routes";
 
 import LoginPage from "./pages/LoginPage";
 
-import CashierLayout from "./pages/cashier/CashierLayout";
-import POSView from "./pages/cashier/POSView";
-import TablesView from "./pages/cashier/TablesView";
-import OrdersView from "./pages/cashier/OrdersView";
+const CashierLayout = lazy(() => import("./pages/cashier/CashierLayout"));
+const POSView = lazy(() => import("./pages/cashier/POSView"));
+const TablesView = lazy(() => import("./pages/cashier/TablesView"));
+const OrdersView = lazy(() => import("./pages/cashier/OrdersView"));
 
-import OwnerLayout from "./pages/owner/OwnerLayout";
-import DashboardView from "./pages/owner/DashboardView";
-import TransactionsView from "./pages/owner/TransactionsView";
-import InventoryView from "./pages/owner/InventoryView";
-import MenuView from "./pages/owner/MenuView";
-import FoodCostingView from "./pages/owner/FoodCostingView";
-import AnalyticsView from "./pages/owner/AnalyticsView";
-import StaffView from "./pages/owner/StaffView";
-import BranchesView from "./pages/owner/BranchesView";
-import SettingsView from "./pages/owner/SettingsView";
+const OwnerLayout = lazy(() => import("./pages/owner/OwnerLayout"));
+const DashboardView = lazy(() => import("./pages/owner/DashboardView"));
+const TransactionsView = lazy(() => import("./pages/owner/TransactionsView"));
+const InventoryView = lazy(() => import("./pages/owner/InventoryView"));
+const MenuView = lazy(() => import("./pages/owner/MenuView"));
+const FoodCostingView = lazy(() => import("./pages/owner/FoodCostingView"));
+const AnalyticsView = lazy(() => import("./pages/owner/AnalyticsView"));
+const StaffView = lazy(() => import("./pages/owner/StaffView"));
+const BranchesView = lazy(() => import("./pages/owner/BranchesView"));
+const SettingsView = lazy(() => import("./pages/owner/SettingsView"));
+
+
+function PageLoader() {
+  return (
+    <div className="page-loader" role="status" aria-live="polite">
+      <LoaderCircle className="page-loader-icon" size={28} />
+      <span>Loading page...</span>
+    </div>
+  );
+}
 
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <Routes>
-          <Route path={CASHIER_LOGIN_PATH} element={<LoginPage key="cashier" portal="cashier" />} />
-          <Route path={OWNER_LOGIN_PATH} element={<LoginPage key="owner" portal="owner" />} />
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route
+              path={CASHIER_LOGIN_PATH}
+              element={<LoginPage key="cashier" portal="cashier" />}
+            />
 
-          <Route
-            path="/cashier"
-            element={
-              <ProtectedRoute allowedRoles={["cashier"]}>
-                <CashierLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<Navigate to="pos" replace />} />
-            <Route path="pos" element={<POSView />} />
-            <Route path="tables" element={<TablesView />} />
-            <Route path="orders" element={<OrdersView />} />
-          </Route>
+            <Route
+              path={OWNER_LOGIN_PATH}
+              element={<LoginPage key="owner" portal="owner" />}
+            />
 
-          <Route
-            path="/owner"
-            element={
-              <ProtectedRoute allowedRoles={["owner"]}>
-                <OwnerLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<DashboardView />} />
-            <Route path="transactions" element={<TransactionsView />} />
-            <Route path="inventory" element={<InventoryView />} />
-            <Route path="menu" element={<MenuView />} />
-            <Route path="food-costing" element={<FoodCostingView />} />
-            <Route path="analytics" element={<AnalyticsView />} />
-            <Route path="staff" element={<StaffView />} />
-            <Route path="branches" element={<BranchesView />} />
-            <Route path="settings" element={<SettingsView />} />
-          </Route>
+            {/* Cashier Portal */}
+            <Route
+              path="/cashier"
+              element={
+                <ProtectedRoute allowedRoles={["cashier"]}>
+                  <CashierLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="pos" replace />} />
+              <Route path="pos" element={<POSView />} />
+              <Route path="tables" element={<TablesView />} />
+              <Route path="orders" element={<OrdersView />} />
+            </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            {/* Owner Portal */}
+            <Route
+              path="/owner"
+              element={
+                <ProtectedRoute allowedRoles={["owner"]}>
+                  <OwnerLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<DashboardView />} />
+              <Route path="transactions" element={<TransactionsView />} />
+              <Route path="inventory" element={<InventoryView />} />
+              <Route path="menu" element={<MenuView />} />
+              <Route path="food-costing" element={<FoodCostingView />} />
+              <Route path="analytics" element={<AnalyticsView />} />
+              <Route path="staff" element={<StaffView />} />
+              <Route path="branches" element={<BranchesView />} />
+              <Route path="settings" element={<SettingsView />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </AuthProvider>
     </BrowserRouter>
   );

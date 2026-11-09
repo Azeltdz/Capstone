@@ -36,11 +36,22 @@ async function getActiveSettings() {
   };
 }
 
-async function loadDemand(windowDays) {
-  const [sales, firstDays, items, branches] = await Promise.all([
-    getDailyItemSales(windowDays), getFirstSaleDays(), getActiveItems(), getAllBranches(),
-  ]);
-  return { sales, firstDays, items, branches: branches.filter((b) => b.is_active), today: manilaToday() };
+const demandCache = new Map(); // windowDays -> { at, promise }
+
+function loadDemand(windowDays) {
+  const hit = demandCache.get(windowDays);
+  if (hit && Date.now() - hit.at < 60 * 1000) return hit.promise;
+
+  const promise = (async () => {
+    const [sales, firstDays, items, branches] = await Promise.all([
+      getDailyItemSales(windowDays), getFirstSaleDays(), getActiveItems(), getAllBranches(),
+    ]);
+    return { sales, firstDays, items, branches: branches.filter((b) => b.is_active), today: manilaToday() };
+  })();
+
+  demandCache.set(windowDays, { at: Date.now(), promise });
+  promise.catch(() => demandCache.delete(windowDays)); // never cache a failure
+  return promise;
 }
 
 function buildScopeTrends({ demand, branchId, windowDays, trendThreshold }) {
@@ -170,7 +181,14 @@ async function getAllocation() {
   return buildAllocation({ settings, demand, bomRows });
 }
 
-async function refreshForecasts() {
+let lastRefresh = 0;
+
+async function refreshForecasts({ force = false } = {}) {
+  if (!force && Date.now() - lastRefresh < 30 * 60 * 1000) {
+    return { saved: 0, skipped: true, forecast_date: manilaToday() };
+  }
+  lastRefresh = Date.now();
+  
   const settings = await getActiveSettings();
   const demand = await loadDemand(settings.windowDays);
   const [bomRows, stockRows] = await Promise.all([getBomRows(), getStockRows(null)]);

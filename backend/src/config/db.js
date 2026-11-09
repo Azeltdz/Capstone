@@ -6,7 +6,13 @@ const TRANSIENT = /connection terminated|ECONNRESET|ETIMEDOUT|EPIPE|server close
 
 const pool = new Pool({
   connectionString: config.databaseURI,
-  ssl: config.dbSsl ? { rejectUnauthorized: false } : false
+  ssl: config.dbSsl ? { rejectUnauthorized: false } : false,
+  max: 10,
+  idleTimeoutMillis: 30000,          // drop idle clients before the host does
+  connectionTimeoutMillis: 10000,    // fail in 10 s instead of hanging for 19
+  keepAlive: true,                   // stop idle sockets being closed silently
+  keepAliveInitialDelayMillis: 10000,
+  statement_timeout: 20000,          // a runaway query is cancelled after 20 s
 });
 
 pool.on('error', (err) => {

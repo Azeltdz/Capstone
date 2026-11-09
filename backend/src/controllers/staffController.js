@@ -124,4 +124,14 @@ async function resetStaffPassword(req, res, next) {
   }
 }
 
-module.exports = { listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff, resetStaffPassword };
+// POST /api/staff/:id/unlock  (owner only)
+async function unlockStaff(req, res, next) {
+  try {
+    const staff = await findUserById(req.params.id);
+    if (!staff) return res.status(404).json({ message: 'Staff not found' });
+    require('../routes/authRoutes').resetAccountLimit(staff.user_name);
+    res.json({ message: `${staff.full_name} can sign in again` });
+  } catch (err) { next(err); }
+}
+
+module.exports = { listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff, resetStaffPassword, unlockStaff };

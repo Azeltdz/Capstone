@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const compression = require('compression');
 
 const authRoutes = require('./src/routes/authRoutes');
 const branchRoutes = require('./src/routes/branchRoutes');
@@ -31,12 +32,17 @@ app.set('trust proxy', 1);
 
 // Middlewares
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(compression());
 app.use(cors({ origin: config.clientUrl.split(',').map((o) => o.trim()).filter(Boolean) }));
 
 app.use(express.json());
 
-// app.use(morgan('dev'));
-if (config.nodeEnv !== 'test') app.use(morgan('dev'));
+// In production only log slow requests and errors, so the log stays readable and cheap.
+if (config.nodeEnv === 'production') {
+  app.use(morgan('tiny', { skip: (req, res) => res.statusCode < 400 }));
+} else if (config.nodeEnv !== 'test') {
+  app.use(morgan('dev'));
+}
 
 // Root endpoint
 app.get('/', (req, res) => {
@@ -53,7 +59,7 @@ app.get('/api/health', async (req, res) => {
 });
 
 // Other endpoints
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { maxAge: '7d' }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/branches', branchRoutes);

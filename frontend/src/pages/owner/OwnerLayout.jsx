@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import Topbar from "../../components/Topbar";
 import Sidebar from "../../components/Sidebar";
@@ -37,6 +37,32 @@ export default function OwnerLayout() {
   useSessionSync();
   const { data: lowStock = [] } = useLowStock("all", { refetchInterval: 60 * 1000 });
   const lowStockCount = lowStock.length;
+
+  useEffect(() => {
+    const preload = () => {
+      import("./TransactionsView");
+      import("./InventoryView");
+      import("./MenuView");
+
+      import("./FoodCostingView");
+      import("./AnalyticsView");
+      import("./StaffView");
+      import("./BranchesView");
+      import("./SettingsView");
+    };
+
+    const id = window.requestIdleCallback
+      ? window.requestIdleCallback(preload)
+      : setTimeout(preload, 2000);
+
+    return () => {
+      if (window.cancelIdleCallback) {
+        window.cancelIdleCallback(id);
+      } else {
+        clearTimeout(id);
+      }
+    };
+  }, []);
 
   const sections = useMemo(
     () =>

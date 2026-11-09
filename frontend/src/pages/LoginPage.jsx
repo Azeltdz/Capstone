@@ -90,7 +90,11 @@ export default function LoginPage({ portal = "cashier" }) {
     try {
       await login(username.trim(), password, portal);
     } catch (err) {
-      setStatus({ kind: "error", text: err.message || "Something went wrong. Try again." });
+      const limited = err.code === "RATE_LIMITED" || /too many failed/i.test(err.message);
+      setStatus({
+        kind: limited ? "warning" : "error",
+        text: limited ? `${err.message} If you're sure of your password, ask the owner to unlock your account.` : err.message,
+      });
       setLoading(false);
       requestAnimationFrame(() => passwordRef.current?.select());
     }

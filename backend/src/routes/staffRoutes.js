@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const {
-  listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff, resetStaffPassword,
+  listStaff, getStaff, createStaff, editStaff, deactivateStaff, activateStaff, resetStaffPassword, unlockStaff,
 } = require('../controllers/staffController');
 const { protect } = require('../middleware/authMiddleware');
 const { requireRole } = require('../middleware/roleMiddleware');
@@ -17,5 +17,6 @@ router.put('/:id', updateStaffRules, editStaff);
 router.patch('/:id/deactivate', deactivateStaff);
 router.patch('/:id/activate', activateStaff);
 router.post('/:id/reset-password', resetStaffPassword);
+router.post('/:id/unlock', unlockStaff);
 
 module.exports = router;

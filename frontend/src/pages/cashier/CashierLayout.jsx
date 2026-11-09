@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Outlet } from "react-router-dom";
 import Topbar from "../../components/Topbar";
 import Sidebar from "../../components/Sidebar";
@@ -19,6 +20,25 @@ const NAV_SECTIONS = [
 export default function CashierLayout() {
   useSessionSync();
   const { branch, isLoading, error } = useMyBranch();
+
+  useEffect(() => {
+    const preload = () => {
+      import("./TablesView");
+      import("./OrdersView");
+    };
+
+    const id = window.requestIdleCallback
+      ? window.requestIdleCallback(preload)
+      : setTimeout(preload, 2000);
+
+    return () => {
+      if (window.cancelIdleCallback) {
+        window.cancelIdleCallback(id);
+      } else {
+        clearTimeout(id);
+      }
+    };
+  }, []);
 
   const branchLabel = isLoading
     ? "Loading…"

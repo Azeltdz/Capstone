@@ -4,6 +4,8 @@ const TZ = "Asia/Manila";
 
 // Completed days only (yesterday back N days), Manila time, all active branches.
 async function getDailyItemSales(windowDays) {
+  const to = manilaToday();
+  const from = shiftDate(to, -windowDays);
   const { rows } = await pool.query(
     `SELECT t.branch_id, ti.item_id,
             to_char((t.transaction_at AT TIME ZONE '${TZ}')::date, 'YYYY-MM-DD') AS sale_date,
@@ -12,10 +14,10 @@ async function getDailyItemSales(windowDays) {
       JOIN transaction_items ti ON ti.transaction_id = t.transaction_id
       JOIN branches b ON b.branch_id = t.branch_id AND b.is_active = true
       WHERE t.status IN ('paid','unpaid')
-        AND (t.transaction_at AT TIME ZONE '${TZ}')::date >= (NOW() AT TIME ZONE '${TZ}')::date - $1::int
-        AND (t.transaction_at AT TIME ZONE '${TZ}')::date <  (NOW() AT TIME ZONE '${TZ}')::date
+        AND t.transaction_at >= (($1::date)::timestamp AT TIME ZONE '${TZ}')
+        AND t.transaction_at <  (($2::date)::timestamp AT TIME ZONE '${TZ}')
       GROUP BY 1, 2, 3`,
-    [windowDays]
+    [from, to]
   );
   return rows.map((r) => ({ ...r, qty: Number(r.qty) }));
 }
@@ -24,7 +26,7 @@ async function getDailyItemSales(windowDays) {
 async function getFirstSaleDays() {
   const { rows } = await pool.query(
     `SELECT branch_id,
-            to_char(MIN((transaction_at AT TIME ZONE '${TZ}')::date), 'YYYY-MM-DD') AS first_day
+            to_char(MIN(transaction_at) AT TIME ZONE '${TZ}', 'YYYY-MM-DD') AS first_day
       FROM transactions WHERE status IN ('paid', 'unpaid') GROUP BY branch_id`
   );
   return new Map(rows.map((r) => [r.branch_id, r.first_day]));
@@ -189,7 +191,8 @@ async function getTopItems(from = manilaToday(), to = from) {
     JOIN transactions t ON t.transaction_id = ti.transaction_id
     JOIN menu_items mi ON mi.item_id = ti.item_id
     WHERE t.status IN ('paid','unpaid')
-      AND (t.transaction_at AT TIME ZONE '${TZ}')::date BETWEEN $1::date AND $2::date
+      AND t.transaction_at >= (($1::date)::timestamp AT TIME ZONE '${TZ}')
+      AND t.transaction_at <  (($2::date + 1)::timestamp AT TIME ZONE '${TZ}')
     GROUP BY t.branch_id, ti.item_id, mi.item_name
     `,
     [from, to]
