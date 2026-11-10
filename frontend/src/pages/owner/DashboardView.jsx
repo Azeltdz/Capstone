@@ -10,7 +10,7 @@ import {
   Lightbulb, Package, Pizza, Receipt, RefreshCw, Salad, Sandwich, Soup, Store, TrendingDown, TrendingUp,
   Trophy, UtensilsCrossed, Wallet, Wheat, X,
 } from "lucide-react";
-import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from "date-fns";
 import StatCard from "../../components/StatCard";
 import { useModal } from "../../hooks/useModal";
 import { useDashboard, useBranchComparison } from "../../hooks/useAnalytics";
@@ -39,21 +39,28 @@ const PREVIEW_COUNT = 5;   // rows shown on the dashboard itself
 const MAX_NOTICES = 6;
 
 const PERIOD_OPTIONS = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
+  { value: "today", label: "Today", days: 1 },
+  { value: "7d", label: "Last 7 days", days: 7 },
+  { value: "30d", label: "Last 30 days", days: 30 },
+  { value: "3m", label: "Last 3 months", months: 3 },
+  { value: "6m", label: "Last 6 months", months: 6 },
+  { value: "12m", label: "Last 12 months", months: 12 },
+  { value: "24m", label: "Last 24 months", months: 24 },
 ];
 
-const PERIOD_DAYS = { today: 1, "7d": 7, "30d": 30 };
-const MAX_RANGE_DAYS = 366;
+const MAX_RANGE_DAYS = 732; // keep in sync with the API
 
 const isoShift = (iso, delta) => format(addDays(parseISO(iso), delta), "yyyy-MM-dd");
 const dayCount = ({ from, to }) => differenceInCalendarDays(parseISO(to), parseISO(from)) + 1;
 
+// Month presets are calendar months: "Last 3 months" on Nov 10 starts Aug 11.
 function presetRange(period, today) {
-  return { from: isoShift(today, -((PERIOD_DAYS[period] ?? 1) - 1)), to: today };
+  const p = PERIOD_OPTIONS.find((x) => x.value === period) ?? PERIOD_OPTIONS[0];
+  const from = p.months
+    ? format(addDays(subMonths(parseISO(today), p.months), 1), "yyyy-MM-dd")
+    : isoShift(today, -(p.days - 1));
+  return { from, to: today };
 }
-
 // Keeps a typed custom range valid: from <= to <= today, and no longer than the API allows.
 function normalizeRange(from, to, today) {
   const end = to > today ? today : to;
@@ -148,6 +155,7 @@ function DishThumb({ name, url, large = false }) {
 /* ---------- small helpers ---------- */
 function compareLabel(days, endsToday) {
   if (days === 1) return endsToday ? "this time yesterday" : "the day before";
+  if (days > 92) return "the previous period";
   return `the previous ${days} days`;
 }
 
@@ -508,14 +516,8 @@ export default function DashboardView() {
           <label className="dash-select">
             <span className="sr-only">Date range</span>
             <CalendarDays className="dash-select__icon" size={16} aria-hidden="true" />
-            <select
-              className="dash-select__control"
-              value={period}
-              onChange={(e) => {
-                setPeriod(e.target.value);
-                setCustomOpen(false);
-              }}
-            >
+            <select className="dash-select__control" value={period}
+              onChange={(e) => { setPeriod(e.target.value); setCustomOpen(false); }}>
               {PERIOD_OPTIONS.map((p) => (
                 <option key={p.value} value={p.value}>{p.label}</option>
               ))}

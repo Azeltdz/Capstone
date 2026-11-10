@@ -23,7 +23,7 @@ async function resolveBranchScope(req, res) {
   return { branchId: id };
 }
 
-const MAX_RANGE_DAYS = 366;
+const MAX_RANGE_DAYS = 732;
 const DAY_MS = 86400000;
 
 const isRealDate = (s) => {
