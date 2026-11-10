@@ -188,6 +188,13 @@
 /* ----- KPI cards ----- */
 .stat-section { container: stats / inline-size; }
 
+.stat-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.625rem;
+}
+.stat-grid-4 .stat-card { min-width: 0; }
+
 .stat-grid-5,
 .stat-grid-6 {
   display: grid;

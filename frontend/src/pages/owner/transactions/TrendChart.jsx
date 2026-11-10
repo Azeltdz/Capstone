@@ -1,16 +1,21 @@
+// src/pages/owner/transactions/TrendChart.jsx
 import { useMemo } from "react";
-import { Bar } from "react-chartjs-2";
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from "chart.js";
+import { Bar, Line } from "react-chartjs-2";
+import {
+  Chart as ChartJS, CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend,
+} from "chart.js";
 import { format, parseISO } from "date-fns";
 import { AlertTriangle, BarChart3 } from "lucide-react";
 import { formatPeso, formatPesoWhole } from "../../../utils/format";
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend);
 ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
 const TITLES = { hour: "Hourly", day: "Daily", month: "Monthly" };
 const GRID = "#e2e5ea";
 const MUTED = "#6b7280";
+const FALLBACK_COLOR = "#C9652B";
+const SPARSE_POINTS = 14; // show point markers only when there are few points
 
 function bucketLabel(key, granularity) {
   if (granularity === "hour") return format(new Date(2000, 0, 1, Number(key)), "h a");
@@ -23,20 +28,46 @@ const sum = (values) => values.reduce((a, b) => a + b, 0);
 export default function TrendChart({ trend, colors, selectedBranchId, onSelectBranch, isLoading, error, onRetry }) {
   const chart = useMemo(() => {
     if (!trend || trend.buckets.length === 0) return null;
+
+    const isBar = trend.granularity === "hour"; // bars for today, lines for everything longer
+    const sparse = trend.buckets.length <= SPARSE_POINTS;
+
+    const datasets = trend.branches.map((b) => {
+      const base = colors.get(b.branch_id) ?? FALLBACK_COLOR;
+      const dimmed = selectedBranchId && String(b.branch_id) !== selectedBranchId;
+      const focused = selectedBranchId && !dimmed;
+      const color = dimmed ? `${base}33` : base;
+
+      if (isBar) {
+        return {
+          label: b.branch_name,
+          data: b.values,
+          backgroundColor: color,
+          borderRadius: 4,
+          maxBarThickness: 32,
+        };
+      }
+      return {
+        label: b.branch_name,
+        data: b.values,
+        borderColor: color,
+        backgroundColor: color,
+        borderWidth: focused ? 3 : 2,
+        tension: 0.3,
+        fill: false,
+        pointRadius: sparse ? 3 : 0,
+        pointHoverRadius: 5,
+        pointHitRadius: 12,
+      };
+    });
+
+    const stacked = isBar; // lines are never stacked, so each branch keeps its own baseline
+
     return {
+      isBar,
       data: {
         labels: trend.buckets.map((key) => bucketLabel(key, trend.granularity)),
-        datasets: trend.branches.map((b) => {
-          const base = colors.get(b.branch_id) ?? "#fc620e";
-          const dimmed = selectedBranchId && String(b.branch_id) !== selectedBranchId;
-          return {
-            label: b.branch_name,
-            data: b.values,
-            backgroundColor: dimmed ? `${base}33` : base,
-            borderRadius: 4,
-            maxBarThickness: 32,
-          };
-        }),
+        datasets,
       },
       options: {
         responsive: true,
@@ -44,7 +75,7 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
         resizeDelay: 200,
         animation: false,
         interaction: { mode: "index", intersect: false },
-        // Only a bar the cursor is actually over counts as a click.
+        // Only a bar or point the cursor is actually over counts as a click.
         onClick: (event, _elements, chartInstance) => {
           const hit = chartInstance.getElementsAtEventForMode(event, "nearest", { intersect: true }, true);
           if (hit.length) onSelectBranch(trend.branches[hit[0].datasetIndex].branch_id);
@@ -76,13 +107,13 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
         },
         scales: {
           x: {
-            stacked: true,
+            stacked,
             grid: { display: false },
             border: { display: false },
             ticks: { color: MUTED, font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
           },
           y: {
-            stacked: true,
+            stacked,
             beginAtZero: true,
             grid: { color: GRID, drawTicks: false },
             border: { display: false },
@@ -93,6 +124,8 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
     };
   }, [trend, colors, selectedBranchId, onSelectBranch]);
 
+  const Chart = chart?.isBar ? Bar : Line;
+
   return (
     <section className="panel" aria-labelledby="txn-trend-title">
       <div className="panel-header-row">
@@ -102,7 +135,7 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
         </h3>
         {trend && <span className="panel-chip">{TITLES[trend.granularity] ?? ""}</span>}
       </div>
-      <p className="panel-sub">Tap a bar or a legend item to filter the page by that branch.</p>
+      <p className="panel-sub">Tap a {chart?.isBar ? "bar" : "point"} or a legend item to filter the page by that branch.</p>
 
       {isLoading && <div className="skeleton skeleton-chart" />}
 
@@ -123,11 +156,11 @@ export default function TrendChart({ trend, colors, selectedBranchId, onSelectBr
 
       {chart && (
         <div className="chart-box txn-chart">
-          <Bar
+          <Chart
             data={chart.data}
             options={chart.options}
             role="img"
-            aria-label={`Stacked bar chart of sales per branch. ${trend.branches
+            aria-label={`${chart.isBar ? "Stacked bar" : "Line"} chart of sales per branch. ${trend.branches
               .map((b) => `${b.branch_name}: ${formatPeso(sum(b.values))}`)
               .join(". ")}`}
           />

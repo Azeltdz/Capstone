@@ -1,7 +1,7 @@
 const { query, validationResult } = require('express-validator');
 const { manilaToday, isIsoDate, daysBetween } = require('../../utils/dates');
 
-const MAX_RANGE_DAYS = 366;
+const MAX_RANGE_DAYS = 732;
 
 const validate = (req, res, next) => {
   const errors = validationResult(req);
@@ -23,7 +23,9 @@ function validateCustomRange(req, res, next) {
 }
 
 const transactionQueryRules = [
-  query('period').optional().isIn(['today', '7d', '30d', '365d', 'custom']).withMessage('period must be today, 7d, 30d, 365d or custom'),
+  query('period').optional()
+  .isIn(['today', '7d', '30d', '3m', '6m', '12m', '24m', 'custom'])
+  .withMessage('Period must be today, 7d, 30d, 3m, 6m, 12m, 24m or Custom'),
   query('branchId').optional().isInt({ min: 1 }).withMessage('branchId must be a positive whole number'),
   query('orderType').optional().isIn(['dine-in', 'take-out', 'delivery']).withMessage('orderType is invalid'),
   query('search').optional().isString().isLength({ max: 100 }).withMessage('search must be under 100 characters'),

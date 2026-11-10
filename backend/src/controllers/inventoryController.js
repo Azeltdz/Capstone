@@ -4,6 +4,8 @@ const {
 } = require('../models/inventoryModel');
 const { getBranchById } = require('../models/branchModel');
 const { getIngredientById } = require('../models/ingredientModel');
+const { isWholeUnit } = require('../constants/units');
+const wholeError = { message: 'Pieces must be whole numbers (no decimals).' };
 
 function assertBranchAccess(req, branchId) {
   if (req.user.role === 'cashier' && Number(branchId) !== req.user.branch_id) {
@@ -57,6 +59,11 @@ async function addInventoryEntry(req, res, next) {
     const ingredient = await getIngredientById(ingredient_id);
     if (!ingredient) return res.status(404).json({ message: 'Ingredient not found' });
 
+    if (isWholeUnit(ingredient.unit)
+        && !(Number.isInteger(Number(quantity_on_hand ?? 0)) && Number.isInteger(Number(reorder_threshold)))) {
+      return res.status(400).json(wholeError);
+    }
+
     const existing = await findInventoryEntry(branchId, ingredient_id);
     if (existing) {
       return res.status(409).json({ message: 'This ingredient already has an inventory record for this branch. Use PUT/PATCH to update it.' });
@@ -74,6 +81,10 @@ async function editInventory(req, res, next) {
     const { id } = req.params;
     const existing = await getInventoryById(id);
     if (!existing) return res.status(404).json({ message: 'Inventory record not found' });
+
+    if (isWholeUnit(existing.unit) && !Number.isInteger(Number(req.body.reorder_threshold))) {
+      return res.status(400).json(wholeError);
+    }
 
     const entry = await updateInventoryEntry(id, { reorder_threshold: req.body.reorder_threshold });
     res.json({ message: 'Inventory updated', entry });

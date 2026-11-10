@@ -1,9 +1,9 @@
 // src/pages/owner/TransactionsView.jsx
 import { useCallback, useMemo, useState } from "react";
 import toast from "react-hot-toast";
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, format, parseISO, subMonths } from "date-fns";
 import {
-  AlertTriangle, ArrowUpDown, Banknote, CalendarDays, Clock, CreditCard, Download, FilterX, Percent,
+  AlertTriangle, ArrowUpDown, Banknote, CalendarDays, Clock, CreditCard, Download, FilterX,
   Receipt, ReceiptText, RefreshCw, Search, Store, TrendingUp, UtensilsCrossed, Wallet, X, CalendarRange, Plus, FileText
 } from "lucide-react";
 import StatCard from "../../components/StatCard";
@@ -22,10 +22,13 @@ import SummaryModal from "./transactions/SummaryModal";
 import AddExpenseModal from "../../components/expenses/AddExpenseModal";
 
 const PERIOD_OPTIONS = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "365d", label: "Last 12 months" },
+  { value: "today", label: "Today", days: 1 },
+  { value: "7d", label: "Last 7 days", days: 7 },
+  { value: "30d", label: "Last 30 days", days: 30 },
+  { value: "3m", label: "Last 3 months", months: 3 },
+  { value: "6m", label: "Last 6 months", months: 6 },
+  { value: "12m", label: "Last 12 months", months: 12 },
+  { value: "24m", label: "Last 24 months", months: 24 },
 ];
 
 const TYPE_OPTIONS = [
@@ -46,10 +49,17 @@ const SORT_OPTIONS = [
 const PAYMENT_ORDER = ["cash", "gcash"];
 const PRESET_DAYS = { today: 1, "7d": 7, "30d": 30, "365d": 365 };
 
-const MAX_RANGE_DAYS = 366;
+const MAX_RANGE_DAYS = 732;
 
 const isoShift = (iso, delta) => format(addDays(parseISO(iso), delta), "yyyy-MM-dd");
 const shortDate = (s) => format(parseISO(s), "MMM d");
+
+function presetStart(period, today) {
+  const p = PERIOD_OPTIONS.find((x) => x.value === period) ?? PERIOD_OPTIONS[0];
+  return p.months
+    ? format(addDays(subMonths(parseISO(today), p.months), 1), "yyyy-MM-dd")
+    : isoShift(today, -(p.days - 1));
+}
 
 function normalizeRange(from, to, today) {
   const end = to > today ? today : to;
@@ -247,8 +257,7 @@ export default function TransactionsView() {
             aria-pressed={customOpen}
             onClick={() => {
               if (!customOpen) {
-                // start from whatever range is showing now
-                setCustomFrom(isoShift(today, -((PRESET_DAYS[period] ?? 1) - 1)));
+                setCustomFrom(presetStart(period, today));
                 setCustomTo(today);
               }
               setCustomOpen((o) => !o);
@@ -306,8 +315,8 @@ export default function TransactionsView() {
       {/* ----- KPI cards ----- */}
       {summary.isLoading ? (
         <section className="stat-section" aria-label="Transaction summary" aria-busy="true">
-          <div className="stat-grid-6">
-            {Array.from({ length: 6 }, (_, i) => (
+          <div className="stat-grid-4">
+            {Array.from({ length: 4 }, (_, i) => (
               <div key={i} className="skeleton skeleton-stat-card" />
             ))}
           </div>
@@ -320,36 +329,28 @@ export default function TransactionsView() {
         </p>
       ) : (
         <section className="stat-section" aria-label="Transaction summary">
-          <div className="stat-grid-6">
+          <div className="stat-grid-4">
             <StatCard
               icon={Banknote}
-              tone="navy"
+              tone="orange"
               label="Total sales"
               value={formatPeso(s.total_sales)}
-              change={<span className="kpi-lines"><span>{periodLabel}</span><span>{branchLabel}</span></span>}
-              changeType="muted"
-            />
-            <StatCard icon={Receipt} tone="blue" label="Transactions" value={s.count} />
-            <StatCard icon={TrendingUp} tone="green" label="Avg order value" value={formatPeso(s.avg_order_value)} />
-            <StatCard
-              icon={CreditCard}
-              tone="purple"
-              label="Payments"
-              value={<PaymentLines payments={s.by_payment} />}
-              valueClassName="stat-value-sm"
-            />
-            <StatCard
-              icon={Percent}
-              tone="orange"
-              label="VAT (12%)"
-              value={formatPeso(s.vat_amount ?? 0)}
               change={
                 <span className="kpi-lines">
-                  <span>VATable {formatPeso(s.vatable_sales ?? 0)}</span>
-                  <span> Senior/PWD discounts {formatPeso(s.pwd_discount ?? 0)}</span>
+                  <span>{periodLabel}</span>
+                  <span>{branchLabel}</span>
+                  <span>Avg order {formatPeso(s.avg_order_value)}</span>
                 </span>
               }
               changeType="muted"
+            />
+            <StatCard icon={Receipt} tone="blue" label="Transactions" value={s.count} />
+            <StatCard
+              icon={CreditCard}
+              tone="secondary"
+              label="Payments"
+              value={<PaymentLines payments={s.by_payment} />}
+              valueClassName="stat-value-sm"
             />
             <StatCard
               icon={Wallet}

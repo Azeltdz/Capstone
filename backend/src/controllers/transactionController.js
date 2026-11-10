@@ -7,7 +7,10 @@ const PERIODS = {
   today: { days: 1, granularity: 'hour' },
   '7d': { days: 7, granularity: 'day' },
   '30d': { days: 30, granularity: 'day' },
-  '365d': { days: 365, granularity: 'month' },
+  '3m': { months: 3, granularity: 'day' },
+  '6m': { months: 6, granularity: 'month' },
+  '12m': { months: 12, granularity: 'month' },
+  '24m': { months: 24, granularity: 'month' },
 };
 
 const peso = (v) => (v === null || v === undefined ? null : Number(v).toFixed(2));
@@ -18,7 +21,15 @@ const clampInt = (v, fallback, min, max) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 };
 
-const MAX_RANGE_DAYS = 366;
+const MAX_RANGE_DAYS = 732;
+
+function monthsBackStart(iso, months) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const target = new Date(Date.UTC(y, m - 1 - months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return shiftDate(target.toISOString().slice(0, 10), 1);
+}
 
 function resolveRange(q) {
   const today = manilaToday();
@@ -30,14 +41,15 @@ function resolveRange(q) {
         period: 'custom',
         from: q.from,
         to: q.to,
-        granularity: days === 1 ? 'hour' : days <= 90 ? 'day' : 'month',
+        granularity: days === 1 ? 'hour' : days <= 92 ? 'day' : 'month',
       };
     }
   }
 
   const period = PERIODS[q.period] ? q.period : 'today';
-  const { days, granularity } = PERIODS[period];
-  return { period, from: shiftDate(today, -(days - 1)), to: today, granularity };
+  const preset = PERIODS[period];
+  const from = preset.months ? monthsBackStart(today, preset.months) : shiftDate(today, -(preset.days - 1));
+  return { period, from, to: today, granularity: preset.granularity };
 }
 
 function parseFilters(q) {

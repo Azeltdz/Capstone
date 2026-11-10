@@ -18,10 +18,11 @@ import {
 } from "../../hooks/useInventory";
 import { useSettings } from "../../hooks/useSettings";
 import { useAllocation } from "../../hooks/useAnalytics";
-import { UNIT_OPTIONS, convert } from "../../constants/units";
+import { UNIT_OPTIONS, convert, isWholeUnit } from "../../constants/units";
 import { formatPeso } from "../../utils/format";
 import StockModal from "./inventory/StockModal";
 import MovementsModal from "./inventory/MovementsModal";
+
 
 const EMPTY_FORM = { branchId: "", name: "", unit: "", unitCost: "", onHand: "", reorder: "" };
 const MAX_VISIBLE_ALERTS = 3;
@@ -39,11 +40,16 @@ function stockPercent(item) {
   return Math.max(6, Math.min(100, pct));
 }
 
-// "Larger units" shows g as kg and mL as L. Stored values never change, so recipes and the ledger stay correct.
-const LARGER = { g: "kg", mL: "L" };
+const isWhole = (v) => Number.isInteger(Number(v));
+
+// The toggle changes how stock is displayed. Stored values never change, so recipes and the ledger stay correct.
+const DISPLAY_AS = {
+  larger:  { g: "kg", mL: "L" },
+  smaller: { kg: "g", L: "mL" },
+};
 
 function displayStock(value, unit, larger) {
-  const target = larger ? LARGER[unit] : null;
+  const target = (larger ? DISPLAY_AS.larger : DISPLAY_AS.smaller)[unit];
   if (!target) return { value: Number(value), unit };
   const converted = convert(Number(value), unit, target);
   return { value: Math.round(converted * 1000) / 1000, unit: target };
@@ -169,7 +175,9 @@ export default function InventoryView() {
         if (form.unitCost === "" || Number(form.unitCost) < 0) throw new Error("Cost per unit must be 0 or more.");
         if (form.onHand === "" || Number(form.onHand) < 0) throw new Error("On hand must be 0 or more.");
         if (form.reorder === "" || Number(form.reorder) < 0) throw new Error("Reorder level must be 0 or more.");
-
+        if (isWholeUnit(form.unit) && !(isWhole(form.onHand) && isWhole(form.reorder))) {
+          throw new Error("Pieces must be whole numbers (no decimals).");
+        }
         await addItem.mutateAsync({
           branchId: Number(form.branchId),
           name: form.name.trim(),
@@ -180,6 +188,7 @@ export default function InventoryView() {
         });
       } else {
         if (form.reorder === "" || Number(form.reorder) < 0) throw new Error("Reorder level must be 0 or more.");
+        if (isWholeUnit(form.unit) && !isWhole(form.reorder)) throw new Error("Pieces must be whole numbers (no decimals).");
         await updateItem.mutateAsync({ id: editing.inventory_id, reorder_threshold: Number(form.reorder) });
       }
       setEditing(null);
@@ -617,9 +626,9 @@ export default function InventoryView() {
                 <input
                   className="ui-input"
                   type="number"
-                  inputMode="decimal"
+                  inputMode={isWholeUnit(form.unit) ? "numeric" : "decimal"}
+                  step={isWholeUnit(form.unit) ? "1" : "any"}
                   min="0"
-                  step="any"
                   value={form.onHand}
                   onChange={(e) => setForm({ ...form, onHand: e.target.value })}
                   disabled={editing !== "new"}
@@ -630,9 +639,9 @@ export default function InventoryView() {
                 <input
                   className="ui-input"
                   type="number"
-                  inputMode="decimal"
+                  inputMode={isWholeUnit(form.unit) ? "numeric" : "decimal"}
+                  step={isWholeUnit(form.unit) ? "1" : "any"}
                   min="0"
-                  step="any"
                   value={form.reorder}
                   onChange={(e) => setForm({ ...form, reorder: e.target.value })}
                 />

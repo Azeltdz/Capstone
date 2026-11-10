@@ -200,6 +200,9 @@ export default function POSView() {
       ...(pwdDetails && (pwdDetails.name || pwdDetails.id_number) ? { pwd: pwdDetails } : {}),
     };
 
+    console.log("Selected containers:", containers);
+    console.log("Container payload:", payload.containers);
+
     submitOrder(payload, {
       onSuccess: (data) => {
         setShowPayment(false);

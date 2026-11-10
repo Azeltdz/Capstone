@@ -1,5 +1,5 @@
 const pool = require('../config/db');
-const { convert } = require('../constants/units');
+const { convert, isWholeUnit } = require('../constants/units');
 const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const round3 = (n) => Math.round(n * 1000) / 1000;
 
@@ -107,6 +107,9 @@ async function recordMovement({ inventory_id, type, quantity, unit, reason, perf
     const onHand = Number(row.quantity_on_hand);
 
     const qty = convert(quantity, unit || row.unit, row.unit); // throws 400 for incompatible units
+    if (isWholeUnit(row.unit) && !Number.isInteger(qty)) {
+      throw httpError(400, 'Pieces must be whole numbers (no decimals).');
+    }
     if (type !== 'adjustment' && qty <= 0) throw httpError(400, 'Quantity must be greater than zero.');
 
     const after = round3(type === 'restock' ? onHand + qty : type === 'spoilage' ? onHand - qty : qty);
