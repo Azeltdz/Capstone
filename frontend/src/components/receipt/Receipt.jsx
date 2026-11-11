@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { formatOrderNumber, formatPeso, ORDER_TYPE_LABELS, paymentLabel } from "../../utils/format";
 import { formatGcashRef } from "../../validation/gcash";
 
-const row = { display: "flex", justifyContent: "space-between", gap: 8 };
+const row = { display: "flex", justifyContent: "space-between", gap: 4 };
 const rule = { border: 0, borderTop: "1px dashed #000", margin: "6px 0" };
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -25,12 +25,14 @@ export default function Receipt({ receipt, copy = false, ref }) {
     <div
       ref={ref}
       style={{
-        width: "72mm", padding: "2mm", fontFamily: "'Courier New', monospace",
-        fontSize: 12, lineHeight: 1.35, color: "#000", background: "#fff",
+        width: "48mm", boxSizing: "border-box", padding: "1mm",
+        fontFamily: "'Courier New', monospace",
+        fontSize: 11, lineHeight: 1.3, color: "#000", background: "#fff",
+        overflowWrap: "anywhere",
       }}
     >
       <div style={{ textAlign: "center" }}>
-        <strong style={{ fontSize: 15 }}>{r.business_name}</strong>
+        <strong style={{ fontSize: 14 }}>{r.business_name}</strong>
         <div>{r.branch}</div>
         {copy && <div style={{ marginTop: 4, fontWeight: "bold" }}>*** REPRINT ***</div>}
         {!isPaid && <div style={{ marginTop: 4, fontWeight: "bold" }}>*** UNPAID ***</div>}
@@ -100,6 +102,12 @@ export default function Receipt({ receipt, copy = false, ref }) {
       )}
 
       {r.footer_message && <p style={{ textAlign: "center", marginTop: 10 }}>{r.footer_message}</p>}
+        <hr style={rule} />
+        <div style={{ textAlign: "center", marginTop: 4 }}>
+          <div>Not an Official Invoice</div>
+          <div>For order reference only</div>
+          <div style={{ marginTop: 4, fontWeight: "bold" }}>Thank you!</div>
+        </div>
     </div>
   );
 }
