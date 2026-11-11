@@ -13,8 +13,8 @@ import RecipeModal from "./costing/RecipeModal";
 import IngredientPrices from "./costing/IngredientPrices";
 
 const TABS = [
-  { id: "menu", label: "Menu costing", Icon: UtensilsCrossed, accent: "#1e3a5f" },
-  { id: "ingredients", label: "Ingredient prices", Icon: ShoppingBasket, accent: "#1e7a3e" },
+  { id: "menu", label: "Menu costing", Icon: UtensilsCrossed, accent: "#fc620e" },
+  { id: "ingredients", label: "Ingredient prices", Icon: ShoppingBasket, accent: "#FFA660" },
 ];
 
 export default function FoodCostingView() {

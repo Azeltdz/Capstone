@@ -13,12 +13,13 @@ export function useDashboard(range) {
   });
 }
 
-export function useTrends(branchId) {
+export function useTrends(branchId, { enabled = true } = {}) {
   return useQuery({
     queryKey: ["analytics", "trends", branchId ?? "all"],
     queryFn: () => getTrends(branchId),
     staleTime: 60 * 1000,
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

@@ -1,36 +1,39 @@
 // src/pages/owner/AnalyticsView.jsx
 import { useEffect, useMemo, useState } from "react";
-import { Bar } from "react-chartjs-2";
+import { Link } from "react-router-dom";
+import { Line } from "react-chartjs-2";
 import {
-  Chart as ChartJS, CategoryScale, LinearScale, BarController,
-  LineController, BarElement, LineElement, PointElement, Tooltip, Legend,
+  Chart as ChartJS, CategoryScale, LinearScale, LineController, LineElement, PointElement, Filler, Tooltip, Legend,
 } from "chart.js";
 import {
-  AlertTriangle, ArrowRight, ArrowRightLeft, BarChart3, Boxes, CalendarDays, ChevronDown, ChevronUp,
-  CircleCheck, Clock, Minus, Package, RefreshCw, Store, TrendingDown, TrendingUp, UtensilsCrossed, X,
+  Activity, AlertTriangle, ArrowRight, ArrowRightLeft, BarChart3, Boxes, CalendarDays, ChevronDown, ChevronUp,
+  CircleCheck, ClipboardCheck, Clock, Info, Minus, Package, RefreshCw, SlidersHorizontal, Store, TrendingDown,
+  TrendingUp, UtensilsCrossed, X,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import toast from "react-hot-toast";
-import StatCard from "../../components/StatCard";
 import Dialog from "../../components/Dialog";
 import Pagination from "../../components/Pagination";
+import SearchSelect from "../../components/SearchSelect";
 import { useBranches } from "../../hooks/useBranches";
 import { useTrends, useProcurement, useBranchAnomalies, useRefreshForecasts, useAllocation } from "../../hooks/useAnalytics";
 import { useRecordTransfer, useTransferHistory } from "../../hooks/useTransfers";
 import { buildBranchColors } from "../../utils/branchColors";
 
-ChartJS.register(CategoryScale, LinearScale, BarController, LineController, BarElement, LineElement, PointElement, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, LineController, LineElement, PointElement, Filler, Tooltip, Legend);
 ChartJS.defaults.font.family = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif";
 
 const COLOR_SELECTED = "#E9A23B"; // the day the owner clicked
-const COLOR_DEFAULT = "#fc620e";  // used when "All branches" is selected
-const COLOR_AVG_LINE = "#d97706";
+const COLOR_DEFAULT = "#C9652B";  // used when "All branches" is selected
+const COLOR_AVG_LINE = "#4b5563";
 const GRID = "#e2e5ea";
 const MUTED = "#6b7280";
+const SETTINGS_PATH = "/owner/settings"; // check this against constants/routes.js
 
 const PREVIEW = 5;          // rows shown before "Show more"
 const HISTORY_PREVIEW = 3;
 const MORE_STEP = 5;
+const SPARSE_POINTS = 14;   // show point markers only when there are few days
 
 const TREND_META = {
   increasing: { label: "Increasing", variant: "ok", Icon: TrendingUp },
@@ -46,8 +49,43 @@ const STOCK_CHIP = {
   idle: { label: "Not used", variant: "neutral" },
 };
 
+const ALERT_ICON = { bad: AlertTriangle, warn: AlertTriangle, info: Info };
+
 const dayLabel = (iso) => format(parseISO(iso), "EEE d");
 const formatPct = (n) => `${n > 0 ? "+" : ""}${Math.round(n)}%`;
+const round2 = (n) => Math.round(n * 100) / 100;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// Scrolls to a section and moves keyboard focus there.
+function jumpTo(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  el.focus({ preventScroll: true });
+}
+
+// Two branches' daily sales of one item on a shared date axis.
+// A day before a branch's first sale is null (a gap), not 0, so the line doesn't claim "no sales".
+function buildCompare(itemId, sources) {
+  const prepared = sources.map(({ branch, trend }) => {
+    const item = trend.items.find((i) => i.item_id === itemId);
+    return {
+      branch,
+      start: trend.scope.period_start,
+      byDate: new Map((item?.series ?? []).map((s) => [s.date, s.quantity])),
+    };
+  });
+  const dates = [...new Set(prepared.flatMap((p) => [...p.byDate.keys()]))].sort();
+  if (dates.length === 0) return null;
+  return {
+    dates,
+    lines: prepared.map((p) => ({
+      branch: p.branch,
+      values: dates.map((d) => (p.byDate.has(d) ? p.byDate.get(d) : p.start && d >= p.start ? 0 : null)),
+    })),
+  };
+}
 
 function TrendChip({ trend }) {
   const { label, variant, Icon } = TREND_META[trend] ?? TREND_META.insufficient_data;
@@ -77,8 +115,8 @@ function ShowMore({ total, shown, base, onChange }) {
   );
 }
 
-function PanelTitle({ icon: Icon, tone = "navy", id, children }) {
-  const toneClass = tone === "navy" ? "" : ` panel-icon--${tone}`;
+function PanelTitle({ icon: Icon, tone = "default", id, children }) {
+  const toneClass = tone === "default" ? "" : ` panel-icon--${tone}`;
   return (
     <h3 className="panel-title panel-title-icon" id={id}>
       <span className={`panel-icon${toneClass}`} aria-hidden="true"><Icon size={16} /></span>
@@ -91,6 +129,7 @@ export default function AnalyticsView() {
   const [branchId, setBranchId] = useState("all");
   const [itemId, setItemId] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
+  const [compare, setCompare] = useState(false);
   const [showAnomalies, setShowAnomalies] = useState(false);
   const [confirmKey, setConfirmKey] = useState(null); // the transfer waiting for "Yes, move it"
   const [procShown, setProcShown] = useState(PREVIEW);
@@ -106,7 +145,14 @@ export default function AnalyticsView() {
   const branchColors = useMemo(() => buildBranchColors(branches), [branches]);
   const barColor = (scope != null && branchColors.get(scope)) || COLOR_DEFAULT;
 
+  // Compare mode: the first two active branches, side by side (only when "All branches" is chosen).
+  const [branchA, branchB] = activeBranches;
+  const canCompare = scope == null && activeBranches.length >= 2;
+  const compareOn = compare && canCompare;
+
   const trends = useTrends(scope);
+  const trendA = useTrends(branchA?.branch_id, { enabled: compareOn });
+  const trendB = useTrends(branchB?.branch_id, { enabled: compareOn });
   const procurement = useProcurement(scope);
   const anomalies = useBranchAnomalies();
   const allocation = useAllocation();
@@ -124,6 +170,11 @@ export default function AnalyticsView() {
   const selected = items.find((i) => i.item_id === itemId) ?? items[0] ?? null;
   const scopeName =
     scope == null ? "All branches" : activeBranches.find((b) => b.branch_id === scope)?.branch_name ?? "";
+
+  const itemOptions = useMemo(
+    () => items.map((m) => ({ value: m.item_id, label: m.item_name, hint: `${m.moving_average}/day` })),
+    [items]
+  );
 
   async function handleRecord(t) {
     try {
@@ -154,45 +205,84 @@ export default function AnalyticsView() {
     setSelectedDay(null);
   }
 
+  // ---------- sales trend line chart ----------
   const chart = useMemo(() => {
     if (!selected) return null;
-    const avg = selected.moving_average;
+
+    let labels;
+    let datasets;
+
+    if (compareOn) {
+      if (!trendA.data || !trendB.data) return null; // still loading
+      const cmp = buildCompare(selected.item_id, [
+        { branch: branchA, trend: trendA.data },
+        { branch: branchB, trend: trendB.data },
+      ]);
+      if (!cmp) return null;
+      const sparse = cmp.dates.length <= SPARSE_POINTS;
+      labels = cmp.dates.map(dayLabel);
+      datasets = cmp.lines.map((l) => {
+        const color = branchColors.get(l.branch.branch_id) ?? COLOR_DEFAULT;
+        return {
+          label: l.branch.branch_name,
+          data: l.values,
+          borderColor: color,
+          backgroundColor: color,
+          borderWidth: 2,
+          tension: 0.3,
+          spanGaps: false,
+          pointRadius: sparse ? 3 : 0,
+          pointHoverRadius: 5,
+        };
+      });
+    } else {
+      const series = selected.series;
+      const sparse = series.length <= SPARSE_POINTS;
+      const avg = selected.moving_average;
+      const isPicked = (i) => i === selectedDay;
+      labels = series.map((s) => dayLabel(s.date));
+      datasets = [
+        {
+          label: "Daily sales",
+          data: series.map((s) => s.quantity),
+          borderColor: barColor,
+          backgroundColor: `${barColor}1F`,
+          fill: true,
+          borderWidth: 2,
+          tension: 0.3,
+          pointRadius: series.map((_, i) => (isPicked(i) ? 6 : sparse ? 3 : 0)),
+          pointHoverRadius: 6,
+          pointBackgroundColor: series.map((_, i) => (isPicked(i) ? COLOR_SELECTED : barColor)),
+          pointBorderColor: series.map((_, i) => (isPicked(i) ? "#111827" : barColor)),
+          pointBorderWidth: series.map((_, i) => (isPicked(i) ? 2 : 1)),
+          order: 2,
+        },
+        {
+          label: `${series.length}-day moving avg`,
+          data: series.map(() => avg),
+          borderColor: COLOR_AVG_LINE,
+          borderDash: [6, 4],
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 0,
+          fill: false,
+          order: 1,
+        },
+      ];
+    }
+
     return {
-      data: {
-        labels: selected.series.map((s) => dayLabel(s.date)),
-        datasets: [
-          {
-            type: "bar",
-            label: "Daily sales",
-            data: selected.series.map((s) => s.quantity),
-            backgroundColor: selected.series.map((s, i) =>
-              i === selectedDay ? COLOR_SELECTED : s.quantity > avg ? barColor : `${barColor}80`
-            ),
-            borderColor: "#111827",
-            borderWidth: selected.series.map((_, i) => (i === selectedDay ? 2 : 0)),
-            borderRadius: 4,
-            maxBarThickness: 36,
-            order: 2,
-          },
-          {
-            type: "line",
-            label: `${selected.series.length}-day moving avg`,
-            data: selected.series.map(() => avg),
-            borderColor: COLOR_AVG_LINE,
-            borderDash: [6, 4],
-            borderWidth: 2,
-            pointRadius: 0,
-            fill: false,
-            order: 1,
-          },
-        ],
-      },
+      data: { labels, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         resizeDelay: 200,
+        interaction: { mode: "index", intersect: false },
         plugins: {
-          legend: { position: "bottom", labels: { boxWidth: 14, color: "#374151", font: { size: 12 } } },
+          legend: {
+            position: "bottom",
+            labels: { usePointStyle: true, boxWidth: 8, color: "#374151", font: { size: 12 } },
+          },
           tooltip: {
             backgroundColor: "#ffffff",
             titleColor: "#1a1a1a",
@@ -202,7 +292,10 @@ export default function AnalyticsView() {
             padding: 10,
             cornerRadius: 10,
             callbacks: {
-              label: (ctx) => (ctx.dataset.type === "line" ? `Moving avg: ${avg}` : `${ctx.parsed.y} servings sold`),
+              label: (ctx) => {
+                if (compareOn) return `${ctx.dataset.label}: ${ctx.parsed.y ?? "no data"} servings`;
+                return ctx.datasetIndex === 1 ? `Moving avg: ${selected.moving_average}` : `${ctx.parsed.y} servings sold`;
+              },
             },
           },
         },
@@ -210,29 +303,91 @@ export default function AnalyticsView() {
           x: { grid: { display: false }, border: { display: false }, ticks: { color: MUTED, font: { size: 11 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 } },
           y: { beginAtZero: true, grid: { color: GRID, drawTicks: false }, border: { display: false }, ticks: { color: MUTED, font: { size: 11 }, precision: 0, maxTicksLimit: 6 } },
         },
-        onClick: (_evt, elements) => {
-          const bar = elements.find((el) => el.datasetIndex === 0);
-          if (bar) setSelectedDay((prev) => (prev === bar.index ? null : bar.index));
+        // Clicking anywhere along a day selects it (no need to hit the tiny point).
+        onClick: (event, _elements, chartInstance) => {
+          if (compareOn) return;
+          const hit = chartInstance.getElementsAtEventForMode(event, "index", { intersect: false }, true);
+          const point = hit.find((el) => el.datasetIndex === 0);
+          if (point) setSelectedDay((prev) => (prev === point.index ? null : point.index));
         },
       },
     };
-  }, [selected, selectedDay]);
+  }, [selected, selectedDay, compareOn, trendA.data, trendB.data, branchA, branchB, branchColors, barColor]);
 
-  const day = selectedDay != null ? selected?.series[selectedDay] : null;
+  const day = !compareOn && selectedDay != null ? selected?.series[selectedDay] ?? null : null;
   const dayVsAvg =
     day && selected.moving_average > 0
       ? ((day.quantity - selected.moving_average) / selected.moving_average) * 100
       : 0;
 
+  // ---------- decision support data ----------
   const flagged = (anomalies.data?.branches ?? []).filter((b) => b.flagged);
   const procurementItems = procurement.data?.items ?? [];
-  const urgentCount = procurementItems.filter((p) => p.urgent).length;
+  const urgentItems = procurementItems.filter((p) => p.urgent);
+  const toOrder = procurementItems.filter((p) => p.order_qty > 0);
+  const coveredByTransfer = procurementItems.length - toOrder.length;
+  const horizon = procurement.data?.horizon_days ?? 0;
 
+  const allUsage = allocation.data?.usage ?? [];
+  const usageByKey = useMemo(
+    () => new Map(allUsage.map((u) => [`${u.branch_id}:${u.ingredient_id}`, u])),
+    [allUsage]
+  );
   const transfers = (allocation.data?.transfers ?? []).filter(
     (t) => scope == null || t.from_branch_id === scope || t.to_branch_id === scope
   );
-  const usageRows = (allocation.data?.usage ?? []).filter((u) => scope == null || u.branch_id === scope);
+  const usageRows = allUsage.filter((u) => scope == null || u.branch_id === scope);
   const recent = history.data ?? [];
+
+  // "Sent 8 kg: 30 → 22 kg", worked out from the stock the page already has
+  function stockChange(branchIdValue, ingredientId, delta, unit) {
+    const u = usageByKey.get(`${branchIdValue}:${ingredientId}`);
+    return u ? `${u.on_hand} → ${round2(u.on_hand + delta)} ${unit}` : null;
+  }
+
+  // ---------- "Needs your attention": most serious first ----------
+  const checking = procurement.isLoading || allocation.isLoading || anomalies.isLoading;
+  const failed = [procurement, allocation, anomalies].some((q) => q.error && !q.data);
+  const ready = !checking && !failed;
+
+  const attention = [];
+  if (urgentItems.length) {
+    const names = urgentItems.slice(0, 3)
+      .map((p) => (scope == null ? `${p.ingredient_name} (${p.branch_name})` : p.ingredient_name))
+      .join(", ");
+    attention.push({
+      key: "urgent", level: "bad", target: "ana-proc", cta: "Review orders",
+      title: `${plural(urgentItems.length, "ingredient")} will run out before the next delivery`,
+      detail: `${names}${urgentItems.length > 3 ? ` and ${urgentItems.length - 3} more` : ""}. Supplier lead time is ${procurement.data.lead_time_days} days.`,
+    });
+  }
+  const otherLow = procurementItems.length - urgentItems.length;
+  if (otherLow > 0) {
+    attention.push({
+      key: "low", level: "warn", target: "ana-proc", cta: "Review",
+      title: `${plural(otherLow, "more ingredient")} running low`,
+      detail: `${plural(toOrder.length, "item")} to order from suppliers, ${coveredByTransfer} covered by transfers.`,
+    });
+  }
+  if (flagged.length) {
+    attention.push({
+      key: "pace", level: "warn", target: "ana-pace", cta: "See details",
+      title: flagged.length === 1
+        ? `${flagged[0].branch_name} is ${flagged[0].percent_below}% below its usual pace`
+        : `${flagged.length} branches are below their usual pace`,
+      detail: "Orders so far today are behind the usual count for this time of day.",
+    });
+  }
+  if (transfers.length) {
+    attention.push({
+      key: "transfers", level: "info", target: "ana-alloc", cta: "Review transfers",
+      title: `${plural(transfers.length, "transfer")} can cover a shortage`,
+      detail: transfers.slice(0, 2).map((t) => `${t.ingredient_name}: ${t.from_branch_name} → ${t.to_branch_name}`).join(" · "),
+    });
+  }
+  const attnLevel = attention.some((a) => a.level === "bad") ? "bad"
+    : attention.some((a) => a.level === "warn") ? "warn"
+    : attention.length ? "info" : "ok";
 
   // ---------- pagination (trend summary + usage table) ----------
   const trendKey = JSON.stringify({ scope, trendSize });
@@ -253,6 +408,14 @@ export default function AnalyticsView() {
   const isRefreshing = trends.isFetching || procurement.isFetching || anomalies.isFetching || allocation.isFetching;
   const updatedAt = Math.max(trends.dataUpdatedAt, procurement.dataUpdatedAt, allocation.dataUpdatedAt);
   const updatedLabel = updatedAt ? format(new Date(updatedAt), "h:mm a") : "";
+
+  const jumpItems = [
+    { id: "ana-proc", label: "Replenishment", count: procurement.data ? procurementItems.length : null, tone: urgentItems.length ? "bad" : "warn" },
+    { id: "ana-alloc", label: "Allocation", count: allocation.data ? transfers.length : null, tone: "info" },
+    { id: "ana-pace", label: "Sales pace", count: anomalies.data ? flagged.length : null, tone: "warn" },
+    { id: "ana-trend", label: "Sales trend", count: null },
+    { id: "ana-usage", label: "Ingredient usage", count: null },
+  ];
 
   return (
     <div className="ana">
@@ -285,81 +448,394 @@ export default function AnalyticsView() {
         </div>
       </div>
 
-      {/* ----- summary ----- */}
-      <section className="kpi-grid" aria-label="Analytics summary">
-        <StatCard
-          icon={Package}
-          tone="orange"
-          label="Reorder alerts"
-          value={procurement.data ? procurementItems.length : "—"}
-          change={
-            !procurement.data ? "Calculating…"
-            : urgentCount ? `${urgentCount} urgent`
-            : procurementItems.length ? "None urgent"
-            : "Stock covers demand"
-          }
-          changeType={urgentCount ? "warn" : "up"}
-          trend={!procurement.data ? undefined : urgentCount ? "alert" : "ok"}
-        />
-        <StatCard
-          icon={ArrowRightLeft}
-          tone="blue"
-          label="Transfers suggested"
-          value={allocation.data ? transfers.length : "—"}
-          change={!allocation.data ? "Checking stock…" : transfers.length ? "Move stock before ordering" : "No spare stock to share"}
-          changeType="muted"
-        />
-        <StatCard
-          icon={AlertTriangle}
-          tone="purple"
-          label="Branch flags"
-          value={anomalies.data ? flagged.length : "—"}
-          change={
-            !anomalies.data ? "Checking branches…"
-            : flagged.length ? flagged.map((b) => b.branch_name).join(", ")
-            : "All on usual pace"
-          }
-          changeType={flagged.length ? "warn" : "up"}
-          trend={!anomalies.data ? undefined : flagged.length ? "alert" : "ok"}
-        />
-        <StatCard
-          icon={CalendarDays}
-          tone="green"
-          label="Days of data"
-          value={info ? info.days_of_data : "—"}
-          change={info ? `Completed days, last ${info.window_days} days` : "Loading…"}
-          changeType="muted"
-        />
+      {/* =====================  NEEDS YOUR ATTENTION  ===================== */}
+      <section className={`panel ana-attn ana-attn--${attnLevel}`} aria-labelledby="ana-attn-title" aria-live="polite">
+        <div className="ana-attn__head">
+          <span className={`panel-icon${attnLevel === "ok" ? " panel-icon--green" : attnLevel === "info" ? "" : " panel-icon--orange"}`} aria-hidden="true">
+            {attnLevel === "ok" ? <CircleCheck size={16} /> : <ClipboardCheck size={16} />}
+          </span>
+          <div>
+            <h2 className="ana-attn__title" id="ana-attn-title">
+              {checking ? "Checking your branches…" : failed ? "Some checks couldn't load" : attention.length ? "Needs your attention" : "All clear"}
+            </h2>
+            <p className="ana-attn__sub">
+              {checking ? "Reading stock, sales and branch pace."
+                : failed ? "Use Refresh to try again."
+                : attention.length ? `${scopeName} · ${plural(attention.length, "thing")} to review, most urgent first`
+                : `${scopeName} · stock covers demand and every branch is on its usual pace.`}
+            </p>
+          </div>
+        </div>
+
+        {checking && (
+          <div className="ui-skeleton" aria-busy="true" aria-label="Checking">
+            {Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+          </div>
+        )}
+
+        {failed && (
+          <p className="dash-alert" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>
+              {[procurement, allocation, anomalies].find((q) => q.error && !q.data)?.error?.message ?? "Something went wrong."}
+            </span>
+            <button type="button" className="ui-btn" onClick={refreshAll}>Try again</button>
+          </p>
+        )}
+
+        {ready && attention.length > 0 && (
+          <ul className="ana-alerts">
+            {attention.map((a) => {
+              const Icon = ALERT_ICON[a.level];
+              return (
+                <li key={a.key} className={`ana-alert ana-alert--${a.level}`}>
+                  <Icon size={18} aria-hidden="true" />
+                  <div className="ana-alert__body">
+                    <span className="ana-alert__title">{a.title}</span>
+                    <span className="ana-alert__detail">{a.detail}</span>
+                  </div>
+                  <button type="button" className="ui-btn ui-btn--sm" onClick={() => jumpTo(a.target)}>
+                    {a.cta} <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {ready && attention.length === 0 && (
+          <p className="ana-clear">
+            <CircleCheck size={18} aria-hidden="true" /> Nothing needs action right now.
+          </p>
+        )}
       </section>
 
-      <div className="ana-grid">
-        {/* ----- sales trend ----- */}
-        <section className={`panel ana-panel${trends.isFetching && !trends.isLoading ? " is-stale" : ""}`} aria-labelledby="ana-trend-title">
+      {/* ----- jump bar ----- */}
+      <nav className="ana-jump" aria-label="Jump to a section">
+        {jumpItems.map((j) => (
+          <button key={j.id} type="button" className="ana-jump__btn" onClick={() => jumpTo(j.id)}>
+            {j.label}
+            {j.count != null && (
+              <span className={`ana-jump__count${j.count > 0 ? ` ana-jump__count--${j.tone}` : ""}`}>{j.count}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+
+      {/* =====================  DECISION SUPPORT  ===================== */}
+      <section className="ana-group" aria-labelledby="ana-dss-title">
+        <header className="ana-group__head">
+          <h2 className="ana-group__title" id="ana-dss-title">Decision support</h2>
+          <p className="ana-group__text">
+            What to do next: advice on replenishment, procurement and moving stock between branches. It applies fixed rules to your
+            sales history and stock, not machine learning.
+          </p>
+        </header>
+
+        <details className="ana-how">
+          <summary>How these numbers are calculated</summary>
+          <div className="ana-how__body">
+            <p>
+              <code>Demand</code> = average daily servings × recipe quantity. <code>Days of cover</code> = on hand ÷ daily demand.{" "}
+              <code>Needed</code> = daily demand × (lead time + safety days). <code>Order</code> = needed − on hand − transfers.
+              An ingredient is urgent when its days of cover are shorter than the supplier lead time.
+            </p>
+            <ul className="ana-rules" aria-label="Rules currently in use">
+              {info && <li><span className="ui-chip ui-chip--neutral">{info.window_days}-day average</span></li>}
+              {info && <li><span className="ui-chip ui-chip--neutral">Trend ±{info.trend_threshold}%</span></li>}
+              {procurement.data && <li><span className="ui-chip ui-chip--neutral">Lead time {procurement.data.lead_time_days} days</span></li>}
+              {procurement.data && <li><span className="ui-chip ui-chip--neutral">Safety stock {procurement.data.safety_stock_days} days</span></li>}
+              {anomalies.data && <li><span className="ui-chip ui-chip--neutral">Pace flag at {anomalies.data.anomaly_threshold}% below usual</span></li>}
+              <li>
+                <Link className="ana-rules__link" to={SETTINGS_PATH}>
+                  <SlidersHorizontal size={14} aria-hidden="true" /> Change rules
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </details>
+
+        <div className="ana-dss">
+          {/* replenishment and procurement */}
+          <section
+            id="ana-proc" tabIndex={-1}
+            className={`panel ana-panel${procurement.isFetching && !procurement.isLoading ? " is-stale" : ""}`}
+            aria-labelledby="ana-proc-title"
+          >
+            <div className="panel-header-row">
+              <PanelTitle icon={Package} tone="orange" id="ana-proc-title">
+                Replenishment and procurement
+                {procurementItems.length > 0 && <span className="panel-count">{procurementItems.length}</span>}
+              </PanelTitle>
+            </div>
+
+            {procurement.data && (
+              <p className="panel-sub">
+                Stock should cover the next {horizon} days. Transfers are counted before supplier orders.
+              </p>
+            )}
+
+            {procurement.isLoading && (
+              <div className="ui-skeleton" aria-busy="true">
+                {Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+              </div>
+            )}
+
+            {procurement.error && !procurement.data && (
+              <div className="ui-state ui-state--error ui-state--compact" role="alert">
+                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+                <p className="ui-state__title">Couldn't load recommendations</p>
+                <p className="ui-state__text">{procurement.error.message}</p>
+                <button type="button" className="ui-btn" onClick={() => procurement.refetch()}>Try again</button>
+              </div>
+            )}
+
+            {procurement.data && procurementItems.length === 0 && (
+              <div className="ui-state ui-state--compact">
+                <span className="ui-state__icon" aria-hidden="true"><CircleCheck size={22} /></span>
+                <p className="ui-state__title">No reorders needed</p>
+                <p className="ui-state__text">Current stock covers projected demand for every ingredient.</p>
+              </div>
+            )}
+
+            {procurementItems.length > 0 && (
+              <>
+                <ul className="ana-list">
+                  {procurementItems.slice(0, procShown).map((p) => {
+                    const pct = p.days_of_cover == null ? 0 : Math.max(4, Math.min(100, Math.round((p.days_of_cover / horizon) * 100)));
+                    return (
+                      <li className={`ana-item${p.urgent ? " ana-item--urgent" : ""}`} key={`${p.branch_id}-${p.ingredient_id}`}>
+                        <div className="ana-item__main">
+                          <span className="ana-item__title">
+                            {p.ingredient_name}
+                            {p.urgent && <span className="ui-chip ui-chip--bad">Urgent</span>}
+                          </span>
+                          <span className="ana-item__sub">
+                            {scope == null && `${p.branch_name} · `}
+                            Needs {round2(p.reorder_qty + p.on_hand)} {p.unit} for {horizon} days, has {p.on_hand}
+                            {p.used_by.length > 0 && ` · used by ${p.used_by.join(", ")}`}
+                          </span>
+                          {p.days_of_cover != null && (
+                            <>
+                              <span className={`ana-cover${p.urgent ? " ana-cover--bad" : " ana-cover--warn"}`} style={{ "--pct": `${pct}%` }} aria-hidden="true" />
+                              <span className="ana-item__sub">About {p.days_of_cover} days of stock left</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="ana-item__side">
+                          <strong>{p.order_qty > 0 ? `Order ${p.order_qty} ${p.unit}` : "Covered by transfer"}</strong>
+                          {p.transfer_qty > 0 && (
+                            <span className="ana-item__sub">
+                              Move {p.transfer_qty} {p.unit} from {p.transfer_from.join(", ")}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <ShowMore total={procurementItems.length} shown={procShown} base={PREVIEW} onChange={setProcShown} />
+              </>
+            )}
+          </section>
+
+          {/* allocation between branches */}
+          <section
+            id="ana-alloc" tabIndex={-1}
+            className={`panel ana-panel${allocation.isFetching && !allocation.isLoading ? " is-stale" : ""}`}
+            aria-labelledby="ana-trans-title"
+          >
+            <div className="panel-header-row">
+              <PanelTitle icon={ArrowRightLeft} tone="secondary" id="ana-trans-title">
+                Stock allocation between branches
+                {transfers.length > 0 && <span className="panel-count">{transfers.length}</span>}
+              </PanelTitle>
+            </div>
+
+            {allocation.data && (
+              <p className="panel-sub">
+                Move spare stock before ordering more. A branch always keeps {allocation.data.horizon_days} days of its own demand.
+              </p>
+            )}
+
+            {allocation.isLoading && (
+              <div className="ui-skeleton" aria-busy="true">
+                {Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+              </div>
+            )}
+
+            {allocation.error && !allocation.data && (
+              <div className="ui-state ui-state--error ui-state--compact" role="alert">
+                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
+                <p className="ui-state__title">Couldn't load transfers</p>
+                <p className="ui-state__text">{allocation.error.message}</p>
+                <button type="button" className="ui-btn" onClick={() => allocation.refetch()}>Try again</button>
+              </div>
+            )}
+
+            {allocation.data && transfers.length === 0 && (
+              <div className="ui-state ui-state--compact">
+                <span className="ui-state__icon" aria-hidden="true"><ArrowRightLeft size={22} /></span>
+                <p className="ui-state__title">No transfers suggested</p>
+                <p className="ui-state__text">No branch has spare stock for another branch's shortage.</p>
+              </div>
+            )}
+
+            {transfers.length > 0 && (
+              <>
+                <ul className="ana-list">
+                  {transfers.slice(0, transShown).map((t) => {
+                    const key = `${t.ingredient_id}-${t.from_branch_id}-${t.to_branch_id}`;
+                    const fromLine = stockChange(t.from_branch_id, t.ingredient_id, -t.quantity, t.unit);
+                    const toLine = stockChange(t.to_branch_id, t.ingredient_id, t.quantity, t.unit);
+                    return (
+                      <li className="ana-item" key={key}>
+                        <div className="ana-item__main">
+                          <span className="ana-item__title">{t.ingredient_name}</span>
+                          <span className="ana-item__sub">{t.reason}</span>
+                        </div>
+                        <div className="ana-item__side">
+                          <strong>Send {t.quantity} {t.unit}</strong>
+                          <span className="ana-route">
+                            {t.from_branch_name} <ArrowRight size={12} aria-hidden="true" /> {t.to_branch_name}
+                          </span>
+                          {confirmKey === key && (fromLine || toLine) && (
+                            <span className="ana-ba">
+                              {fromLine && <span>{t.from_branch_name}: {fromLine}</span>}
+                              {toLine && <span>{t.to_branch_name}: {toLine}</span>}
+                            </span>
+                          )}
+                          {confirmKey === key ? (
+                            <span className="ana-confirm">
+                              <button type="button" className="ui-btn ui-btn--sm ui-btn--primary" disabled={recordTransfer.isPending} onClick={() => handleRecord(t)}>
+                                {recordTransfer.isPending ? "Saving…" : "Yes, move it"}
+                              </button>
+                              <button type="button" className="ui-btn ui-btn--sm" disabled={recordTransfer.isPending} onClick={() => setConfirmKey(null)}>
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button type="button" className="ui-btn ui-btn--sm" onClick={() => setConfirmKey(key)}>
+                              Record transfer
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <ShowMore total={transfers.length} shown={transShown} base={PREVIEW} onChange={setTransShown} />
+              </>
+            )}
+
+            {recent.length > 0 && (
+              <>
+                <h4 className="ana-heading ana-heading--spaced">Recent transfers</h4>
+                <ul className="ana-list">
+                  {recent.slice(0, histShown).map((h) => (
+                    <li className="ana-item" key={h.transfer_id}>
+                      <div className="ana-item__main">
+                        <span className="ana-item__title">{h.ingredient_name}</span>
+                        <span className="ana-item__sub">
+                          {h.from_branch_name} → {h.to_branch_name} · {format(new Date(h.created_at), "MMM d, h:mm a")}
+                        </span>
+                      </div>
+                      <div className="ana-item__side"><strong>{h.quantity} {h.unit}</strong></div>
+                    </li>
+                  ))}
+                </ul>
+                <ShowMore total={Math.min(recent.length, 10)} shown={Math.min(histShown, 10)} base={HISTORY_PREVIEW} onChange={setHistShown} />
+              </>
+            )}
+          </section>
+        </div>
+
+        {/* sales pace check: a slim strip, since it is usually "all on pace" */}
+        <section
+          id="ana-pace" tabIndex={-1}
+          className={`panel ana-pace${flagged.length ? " ana-pace--flag" : ""}`}
+          aria-labelledby="ana-flag-title"
+        >
+          <span className="ana-pace__icon" aria-hidden="true">
+            {flagged.length ? <AlertTriangle size={16} /> : <Activity size={16} />}
+          </span>
+          <div className="ana-pace__text">
+            <span className="ana-pace__title" id="ana-flag-title">
+              {anomalies.isLoading ? "Checking sales pace…"
+                : anomalies.error && !anomalies.data ? "Couldn't check sales pace"
+                : flagged.length === 0 ? "Sales pace: all branches on usual pace"
+                : flagged.length === 1 ? `Sales pace: ${flagged[0].branch_name} is ${flagged[0].percent_below}% below usual`
+                : `Sales pace: ${flagged.length} branches below usual`}
+            </span>
+            <span className="ana-pace__sub">
+              {anomalies.data
+                ? `Orders so far today vs the average for this time of day over the last ${anomalies.data.window_days} days.`
+                : anomalies.error ? anomalies.error.message : "Please wait."}
+            </span>
+          </div>
+          {anomalies.error && !anomalies.data ? (
+            <button type="button" className="ui-btn ui-btn--sm" onClick={() => anomalies.refetch()}>Try again</button>
+          ) : (
+            <button
+              type="button"
+              className={`ui-btn ui-btn--sm${flagged.length ? " ui-btn--primary" : ""}`}
+              onClick={() => setShowAnomalies(true)}
+              disabled={!anomalies.data}
+            >
+              View details
+            </button>
+          )}
+        </section>
+      </section>
+
+      {/* =====================  PERFORMANCE AND TRENDS  ===================== */}
+      <section className="ana-group" aria-labelledby="ana-perf-title">
+        <header className="ana-group__head">
+          <h2 className="ana-group__title" id="ana-perf-title">Performance and trends</h2>
+          <p className="ana-group__text">What happened: daily demand per menu item, and how each ingredient is being used and stocked.</p>
+        </header>
+
+        {/* sales trend */}
+        <section
+          id="ana-trend" tabIndex={-1}
+          className={`panel ana-panel${trends.isFetching && !trends.isLoading ? " is-stale" : ""}`}
+          aria-labelledby="ana-trend-title"
+        >
           <div className="panel-header-row">
             <PanelTitle icon={BarChart3} id="ana-trend-title">
               Sales trend
-              <span className="panel-chip">{scopeName}</span>
+              <span className="panel-chip">{compareOn ? "Branch comparison" : scopeName}</span>
             </PanelTitle>
 
-            <label className="dash-select ana-item-select">
-              <span className="sr-only">Menu item</span>
-              <UtensilsCrossed className="dash-select__icon" size={16} aria-hidden="true" />
-              <select
-                className="dash-select__control"
-                value={selected?.item_id ?? ""}
-                onChange={(e) => changeItem(Number(e.target.value))}
+            <div className="ana-tools">
+              {canCompare && (
+                <button
+                  type="button"
+                  className="dash-custom-btn"
+                  aria-pressed={compareOn}
+                  onClick={() => { setCompare((v) => !v); setSelectedDay(null); }}
+                >
+                  <Store size={16} aria-hidden="true" /> Compare branches
+                </button>
+              )}
+              <SearchSelect
+                label="Menu item"
+                icon={UtensilsCrossed}
+                options={itemOptions}
+                value={selected?.item_id ?? null}
+                onChange={changeItem}
+                placeholder={items.length === 0 ? "No items" : "Search menu item…"}
+                emptyText="No menu item matches"
                 disabled={items.length === 0}
-              >
-                {items.length === 0 && <option value="">No items</option>}
-                {items.map((m) => <option key={m.item_id} value={m.item_id}>{m.item_name}</option>)}
-              </select>
-            </label>
+              />
+            </div>
           </div>
 
           {info && info.days_of_data > 0 && (
             <p className="panel-sub">
               {format(parseISO(info.period_start), "MMM d")} – {format(parseISO(info.period_end), "MMM d")} · {info.days_of_data} completed day
               {info.days_of_data === 1 ? "" : "s"}. Today's sales are excluded until the day ends.
+              {!compareOn && " Click a day on the chart to compare it with the average."}
             </p>
           )}
 
@@ -390,18 +866,20 @@ export default function AnalyticsView() {
             </div>
           )}
 
-          {selected && chart && (
+          {selected && (
             <>
-              <div className="chart-box ana-chart">
-                <Bar
-                  data={chart.data}
-                  options={chart.options}
-                  role="img"
-                  aria-label={`Daily servings of ${selected.item_name}. ${selected.series
-                    .map((s) => `${dayLabel(s.date)}: ${s.quantity}`)
-                    .join(". ")}. Moving average ${selected.moving_average}.`}
-                />
-              </div>
+              {chart ? (
+                <div className="chart-box ana-chart">
+                  <Line
+                    data={chart.data}
+                    options={chart.options}
+                    role="img"
+                    aria-label={`Line chart of daily servings of ${selected.item_name}${compareOn ? " for two branches" : ""}. Moving average ${selected.moving_average} servings per day.`}
+                  />
+                </div>
+              ) : (
+                <div className="skeleton skeleton-chart" aria-busy="true" aria-label="Loading comparison" />
+              )}
 
               {day && (
                 <div className="ana-day" role="status">
@@ -481,303 +959,91 @@ export default function AnalyticsView() {
           )}
         </section>
 
-        {/* ----- right column ----- */}
-        <div className="ana-side">
-          {/* procurement */}
-          <section className={`panel ana-panel${procurement.isFetching && !procurement.isLoading ? " is-stale" : ""}`} aria-labelledby="ana-proc-title">
-            <div className="panel-header-row">
-              <PanelTitle icon={Package} tone="orange" id="ana-proc-title">
-                Procurement
-                {procurement.data && procurementItems.length > 0 && <span className="panel-count">{procurementItems.length}</span>}
-              </PanelTitle>
-            </div>
-
-            {procurement.data && (
-              <p className="panel-sub">
-                Covers the next {procurement.data.horizon_days} days ({procurement.data.lead_time_days} days supplier lead time +{" "}
-                {procurement.data.safety_stock_days} days safety stock).
-              </p>
-            )}
-
-            {procurement.isLoading && (
-              <div className="ui-skeleton" aria-busy="true">
-                {Array.from({ length: 3 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
-              </div>
-            )}
-
-            {procurement.error && !procurement.data && (
-              <div className="ui-state ui-state--error ui-state--compact" role="alert">
-                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
-                <p className="ui-state__title">Couldn't load recommendations</p>
-                <p className="ui-state__text">{procurement.error.message}</p>
-                <button type="button" className="ui-btn" onClick={() => procurement.refetch()}>Try again</button>
-              </div>
-            )}
-
-            {procurement.data && procurementItems.length === 0 && (
-              <div className="ui-state ui-state--compact">
-                <span className="ui-state__icon" aria-hidden="true"><CircleCheck size={22} /></span>
-                <p className="ui-state__title">No reorders needed</p>
-                <p className="ui-state__text">Current stock covers projected demand for every ingredient.</p>
-              </div>
-            )}
-
-            {procurementItems.length > 0 && (
-              <>
-                <ul className="ana-list">
-                  {procurementItems.slice(0, procShown).map((p) => (
-                    <li className="ana-item" key={`${p.branch_id}-${p.ingredient_id}`}>
-                      <div className="ana-item__main">
-                        <span className="ana-item__title">
-                          {p.ingredient_name}
-                          {p.urgent && <span className="ui-chip ui-chip--bad">Urgent</span>}
-                        </span>
-                        <span className="ana-item__sub">
-                          {scope == null && `${p.branch_name} · `}
-                          {p.days_of_cover != null && `Lasts about ${p.days_of_cover} days`}
-                          {p.used_by.length > 0 && ` · used by ${p.used_by.join(", ")}`}
-                        </span>
-                      </div>
-                      <div className="ana-item__side">
-                        <strong>{p.order_qty > 0 ? `Order ${p.order_qty} ${p.unit}` : "Covered by transfer"}</strong>
-                        {p.transfer_qty > 0 && (
-                          <span className="ana-item__sub">
-                            Move {p.transfer_qty} {p.unit} from {p.transfer_from.join(", ")}
-                          </span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                <ShowMore total={procurementItems.length} shown={procShown} base={PREVIEW} onChange={setProcShown} />
-              </>
-            )}
-          </section>
-
-          {/* transfers */}
-          <section className={`panel ana-panel${allocation.isFetching && !allocation.isLoading ? " is-stale" : ""}`} aria-labelledby="ana-trans-title">
-            <div className="panel-header-row">
-              <PanelTitle icon={ArrowRightLeft} tone="purple" id="ana-trans-title">
-                Stock transfers
-                {transfers.length > 0 && <span className="panel-count">{transfers.length}</span>}
-              </PanelTitle>
-            </div>
-
-            {allocation.data && (
-              <p className="panel-sub">
-                Move surplus stock before ordering more. A branch always keeps {allocation.data.horizon_days} days of its own demand.
-              </p>
-            )}
-
-            {allocation.isLoading && (
-              <div className="ui-skeleton" aria-busy="true">
-                {Array.from({ length: 2 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
-              </div>
-            )}
-
-            {allocation.error && !allocation.data && (
-              <div className="ui-state ui-state--error ui-state--compact" role="alert">
-                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
-                <p className="ui-state__title">Couldn't load transfers</p>
-                <p className="ui-state__text">{allocation.error.message}</p>
-                <button type="button" className="ui-btn" onClick={() => allocation.refetch()}>Try again</button>
-              </div>
-            )}
-
-            {allocation.data && transfers.length === 0 && (
-              <div className="ui-state ui-state--compact">
-                <span className="ui-state__icon" aria-hidden="true"><ArrowRightLeft size={22} /></span>
-                <p className="ui-state__title">No transfers suggested</p>
-                <p className="ui-state__text">No branch has spare stock for another branch's shortage.</p>
-              </div>
-            )}
-
-            {transfers.length > 0 && (
-              <>
-                <ul className="ana-list">
-                  {transfers.slice(0, transShown).map((t) => {
-                    const key = `${t.ingredient_id}-${t.from_branch_id}-${t.to_branch_id}`;
-                    return (
-                      <li className="ana-item" key={key}>
-                        <div className="ana-item__main">
-                          <span className="ana-item__title">{t.ingredient_name}</span>
-                          <span className="ana-item__sub">{t.reason}</span>
-                        </div>
-                        <div className="ana-item__side">
-                          <strong>Send {t.quantity} {t.unit}</strong>
-                          <span className="ana-route">
-                            {t.from_branch_name} <ArrowRight size={12} aria-hidden="true" /> {t.to_branch_name}
-                          </span>
-                          {confirmKey === key ? (
-                            <span className="ana-confirm">
-                              <button type="button" className="ui-btn ui-btn--sm ui-btn--primary" disabled={recordTransfer.isPending} onClick={() => handleRecord(t)}>
-                                {recordTransfer.isPending ? "Saving…" : "Yes, move it"}
-                              </button>
-                              <button type="button" className="ui-btn ui-btn--sm" disabled={recordTransfer.isPending} onClick={() => setConfirmKey(null)}>
-                                Cancel
-                              </button>
-                            </span>
-                          ) : (
-                            <button type="button" className="ui-btn ui-btn--sm" onClick={() => setConfirmKey(key)}>
-                              Record transfer
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <ShowMore total={transfers.length} shown={transShown} base={PREVIEW} onChange={setTransShown} />
-              </>
-            )}
-
-            {recent.length > 0 && (
-              <>
-                <h4 className="ana-heading ana-heading--spaced">Recent transfers</h4>
-                <ul className="ana-list">
-                  {recent.slice(0, histShown).map((h) => (
-                    <li className="ana-item" key={h.transfer_id}>
-                      <div className="ana-item__main">
-                        <span className="ana-item__title">{h.ingredient_name}</span>
-                        <span className="ana-item__sub">
-                          {h.from_branch_name} → {h.to_branch_name} · {format(new Date(h.created_at), "MMM d, h:mm a")}
-                        </span>
-                      </div>
-                      <div className="ana-item__side"><strong>{h.quantity} {h.unit}</strong></div>
-                    </li>
-                  ))}
-                </ul>
-                <ShowMore total={Math.min(recent.length, 10)} shown={Math.min(histShown, 10)} base={HISTORY_PREVIEW} onChange={setHistShown} />
-              </>
-            )}
-          </section>
-
-          {/* branch flag */}
-          <section className={`panel ana-panel${flagged.length ? " ana-panel--alert" : ""}`} aria-labelledby="ana-flag-title">
-            <div className="panel-header-row">
-              <PanelTitle icon={AlertTriangle} tone={flagged.length ? "orange" : "navy"} id="ana-flag-title">Branch flag</PanelTitle>
-            </div>
-
-            {anomalies.isLoading && <div className="skeleton ui-skeleton__row" aria-busy="true" />}
-
-            {anomalies.error && !anomalies.data && (
-              <div className="ui-state ui-state--error ui-state--compact" role="alert">
-                <span className="ui-state__icon" aria-hidden="true"><AlertTriangle size={22} /></span>
-                <p className="ui-state__title">Couldn't check branches</p>
-                <p className="ui-state__text">{anomalies.error.message}</p>
-                <button type="button" className="ui-btn" onClick={() => anomalies.refetch()}>Try again</button>
-              </div>
-            )}
-
-            {anomalies.data && flagged.length > 0 && (
-              <div className="ana-flag">
-                <p className="ana-flag__title">
-                  {flagged.length === 1
-                    ? `${flagged[0].branch_name} is ${flagged[0].percent_below}% below its usual pace`
-                    : `${flagged.length} branches are below their usual pace`}
-                </p>
-                <p className="ana-flag__text">
-                  Compares orders so far today with the average for this time of day over the last {anomalies.data.window_days} days.
-                  Possible under-reporting or an operational issue.
-                </p>
-              </div>
-            )}
-
-            {anomalies.data && flagged.length === 0 && (
-              <div className="ui-state ui-state--compact">
-                <span className="ui-state__icon" aria-hidden="true"><CircleCheck size={22} /></span>
-                <p className="ui-state__title">All on usual pace</p>
-                <p className="ui-state__text">No branch is behind its normal order pace today.</p>
-              </div>
-            )}
-
-            <button
-              type="button"
-              className={`ui-btn ana-flag__btn${flagged.length ? " ui-btn--primary" : ""}`}
-              onClick={() => setShowAnomalies(true)}
-              disabled={!anomalies.data}
-            >
-              View details
-            </button>
-          </section>
-        </div>
-      </div>
-
-      {/* ----- ingredient usage ----- */}
-      <section className="panel ana-panel" aria-labelledby="ana-usage-title">
-        <div className="panel-header-row">
-          <PanelTitle icon={Boxes} tone="green" id="ana-usage-title">
-            Ingredient usage and stock
-            <span className="panel-chip">{scopeName}</span>
-          </PanelTitle>
-        </div>
-        <p className="panel-sub">
-          Daily usage comes from recent sales and each menu item's recipe. Days of cover = stock on hand ÷ daily usage.
-        </p>
-
-        {allocation.isLoading && (
-          <div className="ui-skeleton" aria-busy="true">
-            {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
+        {/* ingredient usage */}
+        <section id="ana-usage" tabIndex={-1} className="panel ana-panel" aria-labelledby="ana-usage-title">
+          <div className="panel-header-row">
+            <PanelTitle icon={Boxes} tone="green" id="ana-usage-title">
+              Ingredient usage and stock
+              <span className="panel-chip">{scopeName}</span>
+            </PanelTitle>
           </div>
-        )}
+          <p className="panel-sub">
+            Daily usage comes from recent sales and each menu item's recipe. Days of cover = stock on hand ÷ daily usage.
+          </p>
 
-        {allocation.data && usageRows.length === 0 && (
-          <div className="ui-state">
-            <span className="ui-state__icon" aria-hidden="true"><Boxes size={22} /></span>
-            <p className="ui-state__title">No inventory records yet</p>
-            <p className="ui-state__text">Add ingredients on the Inventory page to see their usage here.</p>
-          </div>
-        )}
+          {allocation.data && (
+            <ul className="ana-legend" aria-label="Status meaning">
+              <li><span className="ui-chip ui-chip--warn">Low</span> under {allocation.data.horizon_days} days of demand</li>
+              <li><span className="ui-chip ui-chip--ok">OK</span> enough stock</li>
+              <li><span className="ui-chip ui-chip--info">Surplus</span> over {allocation.data.horizon_days * 2} days of demand</li>
+              <li><span className="ui-chip ui-chip--neutral">Not used</span> stock but no recent demand</li>
+            </ul>
+          )}
 
-        {usageRows.length > 0 && (
-          <>
-            <div className="ana-table-wrap">
-              <table className="ana-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Ingredient</th>
-                    <th scope="col">On hand</th>
-                    <th scope="col">Used / day</th>
-                    <th scope="col">Days of cover</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {usagePageRows.map((u) => {
-                    const chip = STOCK_CHIP[u.status] ?? STOCK_CHIP.ok;
-                    return (
-                      <tr key={`${u.branch_id}-${u.ingredient_id}`} className="ana-row">
-                        <td className="ana-td--name">
-                          <span className="ana-name">{u.ingredient_name}</span>
-                          {scope == null && <span className="ana-sub">{u.branch_name}</span>}
-                        </td>
-                        <td data-label="On hand" className="ana-num">{u.on_hand} {u.unit}</td>
-                        <td data-label="Used / day" className="ana-num">{u.daily_usage} {u.unit}</td>
-                        <td data-label="Days of cover" className="ana-num">{u.days_of_cover ?? "—"}</td>
-                        <td data-label="Status"><span className={`ui-chip ui-chip--${chip.variant}`}>{chip.label}</span></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+          {allocation.isLoading && (
+            <div className="ui-skeleton" aria-busy="true">
+              {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton ui-skeleton__row" />)}
             </div>
+          )}
 
-            <Pagination
-              page={usagePage}
-              pageCount={usagePageCount}
-              total={usageRows.length}
-              pageSize={usageSize}
-              onPage={(p) => setUsagePageState({ key: usageKey, page: p })}
-              onPageSize={setUsageSize}
-            />
-          </>
-        )}
+          {allocation.data && usageRows.length === 0 && (
+            <div className="ui-state">
+              <span className="ui-state__icon" aria-hidden="true"><Boxes size={22} /></span>
+              <p className="ui-state__title">No inventory records yet</p>
+              <p className="ui-state__text">Add ingredients on the Inventory page to see their usage here.</p>
+            </div>
+          )}
+
+          {usageRows.length > 0 && (
+            <>
+              <div className="ana-table-wrap">
+                <table className="ana-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Ingredient</th>
+                      <th scope="col">On hand</th>
+                      <th scope="col">Used / day</th>
+                      <th scope="col">Days of cover</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {usagePageRows.map((u) => {
+                      const chip = STOCK_CHIP[u.status] ?? STOCK_CHIP.ok;
+                      return (
+                        <tr key={`${u.branch_id}-${u.ingredient_id}`} className="ana-row">
+                          <td className="ana-td--name">
+                            <span className="ana-name">{u.ingredient_name}</span>
+                            {scope == null && <span className="ana-sub">{u.branch_name}</span>}
+                          </td>
+                          <td data-label="On hand" className="ana-num">{u.on_hand} {u.unit}</td>
+                          <td data-label="Used / day" className="ana-num">{u.daily_usage} {u.unit}</td>
+                          <td data-label="Days of cover" className="ana-num">{u.days_of_cover ?? "—"}</td>
+                          <td data-label="Status"><span className={`ui-chip ui-chip--${chip.variant}`}>{chip.label}</span></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <Pagination
+                page={usagePage}
+                pageCount={usagePageCount}
+                total={usageRows.length}
+                pageSize={usageSize}
+                onPage={(p) => setUsagePageState({ key: usageKey, page: p })}
+                onPageSize={setUsageSize}
+              />
+            </>
+          )}
+        </section>
       </section>
 
-      {/* ----- branch pace details ----- */}
+      {/* ----- sales pace details ----- */}
       {showAnomalies && anomalies.data && (
         <Dialog
-          title="Branch pace details"
+          title="Sales pace details"
           subtitle={`Orders so far today vs the last ${anomalies.data.window_days} days`}
           size="md"
           onClose={() => setShowAnomalies(false)}

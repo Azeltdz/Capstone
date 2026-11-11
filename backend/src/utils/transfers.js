@@ -105,7 +105,8 @@ function incomingTransfers({ transfers }) {
 // How much of a reorder a transfer covers, and what is left to order from the supplier.
 function netOrder(reorderQty, moves) {
   const transfer = round2(moves.reduce((sum, m) => sum + m.quantity, 0));
-  return { transfer_qty: transfer, order_qty: Math.max(0, round2(reorderQty - transfer)) };
+  const left = round2(reorderQty - transfer);
+  return { transfer_qty: transfer, order_qty: left < 0.05 ? 0 : left };
 }
 
 module.exports = { computeAllocation, incomingTransfers, netOrder };
