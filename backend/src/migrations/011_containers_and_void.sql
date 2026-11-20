@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS container_sizes (
   sort_order int NOT NULL DEFAULT 0
 );
 INSERT INTO container_sizes (code, label, price, sort_order) VALUES
-  ('RA750','Ra750',10,1), ('RA500','Ra500',10,2), ('RA1600','Ra1600',15,3)
+  ('RE750','Ra750',10,1), ('RE500','Ra500',10,2), ('RE1600','Ra1600',15,3)
 ON CONFLICT (code) DO UPDATE SET label=EXCLUDED.label, price=EXCLUDED.price, sort_order=EXCLUDED.sort_order;
 DELETE FROM container_sizes WHERE code = 'RA16';
 

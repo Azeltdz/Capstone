@@ -26,7 +26,7 @@ const transactionQueryRules = [
   query('period').optional()
   .isIn(['today', '7d', '30d', '3m', '6m', '12m', '24m', 'custom'])
   .withMessage('Period must be today, 7d, 30d, 3m, 6m, 12m, 24m or Custom'),
-  query('branchId').optional().isInt({ min: 1 }).withMessage('branchId must be a positive whole number'),
+  query('branchId').optional().isInt({ min: 1, max: 2147483647 }).withMessage('branchId must be a positive whole number'),
   query('orderType').optional().isIn(['dine-in', 'take-out', 'delivery']).withMessage('orderType is invalid'),
   query('search').optional().isString().isLength({ max: 100 }).withMessage('search must be under 100 characters'),
   query('sort').optional().isIn(['time', 'total']).withMessage('sort must be time or total'),

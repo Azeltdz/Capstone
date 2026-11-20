@@ -23,7 +23,7 @@ async function releaseTable(req, res, next) {
     }
     const raw = req.body?.transaction_id;
     const transactionId = raw === undefined || raw === null ? null : Number(raw);
-    if (transactionId !== null && !Number.isInteger(transactionId)) {
+    if (transactionId !== null && !(Number.isInteger(transactionId) && transactionId >= 1 && transactionId <= 2147483647)) {
       return res.status(400).json({ message: 'Invalid party' });
     }
     res.json({ message: 'Table released', table: await releaseTableById(table.table_id, transactionId) });

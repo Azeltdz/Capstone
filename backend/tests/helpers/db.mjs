@@ -18,16 +18,30 @@ export const rows = async (sql, params = []) => (await pool.query(sql, params)).
 export const count = async (table, where = 'TRUE', params = []) =>
   Number((await one(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`, params)).n);
 
+// The message a failed request carries: either { message } or express-validator's { errors: [...] }.
+export const msg = (res) => res.body?.message ?? (res.body?.errors ?? []).map((e) => e.msg).join(' | ');
+
 export async function resetDatabase() {
+  // container_sizes is reference data and is kept.
   await pool.query(`
-    TRUNCATE inventory_movements, transaction_items, transactions, ai_forecasts, receipt_settings,
+    TRUNCATE inventory_movements, transaction_inventory_deductions, transaction_containers, delivery_details,
+             transaction_items, transactions, expenses, stock_transfers, ai_forecasts, receipt_settings,
              system_settings, inventory, bill_of_materials, menu_items, ingredients, tables, users, branches
     RESTART IDENTITY CASCADE`);
   clearUserCache(); // ids restart from 1, so a remembered user from the last test would be wrong
 }
 
+// The three container sizes the restaurant sells, all active (a test may switch one off).
+export const ensureContainers = () =>
+  pool.query(`
+    INSERT INTO container_sizes (code, label, price, is_active, sort_order) VALUES
+      ('RE750','Ra750',10,true,1), ('RE500','Ra500',10,true,2), ('RE1600','Ra1600',15,true,3)
+    ON CONFLICT (code) DO UPDATE
+      SET label = EXCLUDED.label, price = EXCLUDED.price, is_active = true, sort_order = EXCLUDED.sort_order`);
+
 // A small restaurant: two branches, an owner, a cashier in each, and a few recipes.
 export async function seed() {
+  await ensureContainers();
   const hash = bcrypt.hashSync(PASSWORD, 4); // cheap hash, tests only
   const id = async (sql, params) => Object.values(await one(sql, params))[0];
 
@@ -54,6 +68,7 @@ export async function seed() {
   const adobo = await item('Chicken Adobo', 149);
   const tea = await item('Iced Tea', 45); // no recipe
   const hidden = await item('Hidden Special', 99, false);
+  const sample = await item('Sample Dish', 280); // no recipe; the 280 peso example from the workflow document
 
   await pool.query(
     `INSERT INTO bill_of_materials (item_id, ingredient_id, quantity_per_unit, unit) VALUES ($1, $2, 0.25, 'kg'), ($1, $3, 0.03, 'L')`,
@@ -78,7 +93,7 @@ export async function seed() {
   );
 
   const tableIds = {};
-  for (const [branch, label, numbers] of [[branchA, 'A', [1, 2, 3]], [branchB, 'B', [1]]]) {
+  for (const [branch, label, numbers] of [[branchA, 'A', [1, 2, 3]], [branchB, 'B', [1, 2]]]) {
     for (const n of numbers) {
       tableIds[`${label}${n}`] = await id(
         `INSERT INTO tables (branch_id, table_number, guest_capacity) VALUES ($1, $2, 4) RETURNING table_id`, [branch, n]
@@ -95,7 +110,7 @@ export async function seed() {
 
   return {
     branchA, branchB, users: { owner, cashierA, cashierB }, tokens,
-    items: { adobo, tea, hidden }, ingredients: { chicken, soy, salt }, inv, tables: tableIds,
+    items: { adobo, tea, hidden, sample }, ingredients: { chicken, soy, salt }, inv, tables: tableIds,
   };
 }
 
@@ -120,3 +135,6 @@ export const ledgerMismatches = () =>
     FROM inventory inv LEFT JOIN inventory_movements m USING (inventory_id)
     GROUP BY inv.inventory_id, inv.quantity_on_hand
     HAVING inv.quantity_on_hand <> COALESCE(SUM(m.quantity_delta), 0)`);
+
+export const tableStatus = async (tableId) =>
+  (await one('SELECT status FROM tables WHERE table_id = $1', [tableId])).status;

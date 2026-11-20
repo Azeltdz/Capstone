@@ -425,12 +425,13 @@ async function settleOrder({ id, payment_method, amount_tendered = null, payment
 async function completeOrder({ id, branch_id = null }) {
   await pool.query(
     `UPDATE transactions SET order_status = 'completed'
-      WHERE transaction_id = $1 AND order_status = 'pending'
+      WHERE transaction_id = $1 AND order_status = 'pending' AND status <> 'voided'
         AND ($2::int IS NULL OR branch_id = $2)`,
     [id, branch_id]
   );
   const order = await getOrderById(id);
   if (!order || (branch_id && order.branch_id !== branch_id)) throw httpError(404, 'Order not found');
+  if (order.status === 'voided') throw httpError(400, "A voided order can't be completed");
   return order;
 }
 

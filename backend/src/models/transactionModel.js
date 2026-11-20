@@ -24,10 +24,11 @@ const PAY_STATUS = new Set(['paid', 'unpaid', 'voided']);
 function buildWhere(f, { branch = true, search = true, status = 'paid' } = {}) {
   if (!PAY_STATUS.has(status)) throw new Error('invalid payment status');
   const values = [f.from, f.to];
+  const when = status === 'paid' ? 'COALESCE(t.paid_at, t.transaction_at)' : 't.transaction_at';
   const conditions = [
     `t.status = '${status}'`,
-    `t.transaction_at >= (($1::date)::timestamp AT TIME ZONE '${TZ}')`,
-    `t.transaction_at < (($2::date + 1)::timestamp AT TIME ZONE '${TZ}')`,
+    `${when} >= (($1::date)::timestamp AT TIME ZONE '${TZ}')`,
+    `${when} < (($2::date + 1)::timestamp AT TIME ZONE '${TZ}')`,
   ];
 
   if (branch && f.branchId) {
@@ -148,7 +149,7 @@ async function getTrendRows(f) {
   const { where, values } = buildWhere(f, { branch: false, search: false });
   const { rows } = await pool.query(
     `SELECT t.branch_id,
-            to_char(t.transaction_at AT TIME ZONE '${TZ}', '${pattern}') AS bucket,
+            to_char(COALESCE(t.paid_at, t.transaction_at) AT TIME ZONE '${TZ}', '${pattern}') AS bucket,
             SUM(t.total_amount) AS total
       FROM transactions t
       WHERE ${where}

@@ -1,5 +1,5 @@
 const { body, query, validationResult } = require('express-validator');
-const { manilaToday } = require('../../utils/dates');
+const { manilaToday, isIsoDate } = require('../../utils/dates');
 
 const validate = (req, res, next) => {
   const errors = validationResult(req);
@@ -9,6 +9,7 @@ const validate = (req, res, next) => {
 const SAFE_TEXT = /^[^\u0000-\u001F\u007F<>]*$/;
 
 const createExpenseRules = [
+  body('branch_id').optional({ nullable: true }).isInt({ min: 1, max: 2147483647 }).withMessage('Invalid branch_id'),
   body('description').isString().withMessage('Enter what the expense was for').bail().trim()
     .isLength({ min: 2, max: 120 }).withMessage('Description must be 2 to 120 characters')
     .matches(SAFE_TEXT).withMessage('Description contains characters that are not allowed'),
@@ -21,6 +22,7 @@ const createExpenseRules = [
     return true;
   }),
   body('expense_date').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('Date must look like 2026-11-06')
+    .bail().custom((v) => isIsoDate(v)).withMessage('That date does not exist')
     .bail().custom((v) => { if (v > manilaToday()) throw new Error("The date can't be in the future"); return true; }),
   body('notes').optional({ values: 'falsy' }).isString().bail().trim()
     .isLength({ max: 250 }).withMessage('Notes must be 250 characters or fewer')
@@ -29,7 +31,9 @@ const createExpenseRules = [
 ];
 
 const listExpenseRules = [
-  query('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('date must look like 2026-11-06'),
+  query('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('date must look like 2026-11-06')
+    .bail().custom((v) => isIsoDate(v)).withMessage('That date does not exist'),
+  query('branch_id').optional().isInt({ min: 1, max: 2147483647 }).withMessage('Invalid branch_id'),
   validate,
 ];
 

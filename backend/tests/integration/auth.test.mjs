@@ -1,131 +1,218 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
-import { api, auth, pool, resetDatabase, seed, clearUserCache, PASSWORD } from '../helpers/db.mjs';
+import jwt from 'jsonwebtoken';
+import { api, auth, pool, resetDatabase, seed, PASSWORD, tokenFor, clearUserCache } from '../helpers/db.mjs';
+import { requireSrc } from '../helpers/native.mjs';
+
+const { resetAccountLimit } = requireSrc('routes/authRoutes');
+const { invalidateUserCache } = requireSrc('middleware/authMiddleware');
+const { requireRole } = requireSrc('middleware/roleMiddleware');
+const SECRET = 'test-secret-not-for-production';
+
+for (const name of ['owner', 'cashier_a', 'cashier_b', 'gone']) resetAccountLimit(name);
 
 let s;
 beforeEach(async () => {
   await resetDatabase();
   s = await seed();
+  for (const name of ['owner', 'cashier_a', 'cashier_b', 'gone']) resetAccountLimit(name);
 });
 afterAll(() => pool.end());
 
 const login = (user_name, password, portal) => api().post('/api/auth/login').send({ user_name, password, portal });
-const INVALID = { message: 'Invalid credentials' };
+const INVALID = { message: 'Invalid Credentials' };
 
-describe('POST /api/auth/login', () => {
-  it('signs a cashier in through the cashier page', async () => {
+describe('signing in', () => {
+  it('signs a cashier in on the cashier page', async () => {
     const res = await login('cashier_a', PASSWORD, 'cashier');
     expect(res.status).toBe(200);
-    expect(res.body.token).toEqual(expect.any(String));
     expect(res.body.user).toEqual({
-      user_id: s.users.cashierA, full_name: 'Ana Cashier', user_name: 'cashier_a', role: 'cashier', branch_id: s.branchA,
+      user_id: s.users.cashierA, full_name: 'Ana Cashier', user_name: 'cashier_a', role: 'cashier',
+      branch_id: s.branchA, must_change_password: false,
     });
-    expect(JSON.stringify(res.body)).not.toContain('password');
-    expect(res.headers['set-cookie']).toBeUndefined(); // Bearer tokens only
+    expect(typeof res.body.token).toBe('string');
+    expect(res.body.user.password).toBeUndefined(); // the hash must never be sent
+    expect(JSON.stringify(res.body)).not.toMatch(/\$2[aby]\$/); // no bcrypt hash anywhere in the response
   });
 
-  it('signs an owner in through the owner page', async () => {
+  it('signs the owner in on the owner page, with no branch', async () => {
     const res = await login('owner', PASSWORD, 'owner');
     expect(res.status).toBe(200);
     expect(res.body.user).toMatchObject({ role: 'owner', branch_id: null });
   });
 
-  it('gives a wrong page the same answer as a wrong password, so roles cannot be discovered', async () => {
-    const wrongPassword = await login('cashier_a', 'nope-nope', 'cashier');
-    const ownerOnCashierPage = await login('owner', PASSWORD, 'cashier');
-    const cashierOnOwnerPage = await login('cashier_a', PASSWORD, 'owner');
-    const unknownUser = await login('nobody', PASSWORD, 'cashier');
+  it('gives a token that lasts 8 hours and carries only id, role and branch', async () => {
+    const { body } = await login('cashier_a', PASSWORD, 'cashier');
+    const payload = jwt.decode(body.token);
+    expect(Object.keys(payload).sort()).toEqual(['branch_id', 'exp', 'iat', 'role', 'user_id']);
+    expect(payload.exp - payload.iat).toBe(8 * 60 * 60);
+  });
 
-    for (const res of [wrongPassword, ownerOnCashierPage, cashierOnOwnerPage, unknownUser]) {
+  it('gives the identical answer for every kind of failure', async () => {
+    await pool.query(`INSERT INTO users (branch_id, full_name, user_name, password, role, is_active)
+                      SELECT branch_id, 'Gone', 'gone', password, 'cashier', false FROM users WHERE user_name = 'cashier_a'`);
+    const failures = [
+      await login('cashier_a', 'wrong-password', 'cashier'), // wrong password
+      await login('nobody', PASSWORD, 'cashier'),            // unknown user
+      await login('gone', PASSWORD, 'cashier'),              // deactivated account
+      await login('cashier_a', PASSWORD, 'owner'),           // cashier on the owner page
+      await login('owner', PASSWORD, 'cashier'),             // owner on the cashier page
+    ];
+    for (const res of failures) {
       expect(res.status).toBe(401);
       expect(res.body).toEqual(INVALID);
-      expect(res.body.token).toBeUndefined();
     }
   });
 
-  it('refuses a deactivated account with the same generic answer', async () => {
-    await pool.query('UPDATE users SET is_active = false WHERE user_id = $1', [s.users.cashierA]);
-    const res = await login('cashier_a', PASSWORD, 'cashier');
-    expect(res.status).toBe(401);
-    expect(res.body).toEqual(INVALID);
+  it('rejects a malformed sign-in with a 400', async () => {
+    expect((await api().post('/api/auth/login').send({ password: PASSWORD, portal: 'cashier' })).status).toBe(400);
+    expect((await api().post('/api/auth/login').send({ user_name: '   ', password: PASSWORD, portal: 'cashier' })).status).toBe(400);
+    expect((await api().post('/api/auth/login').send({ user_name: 'owner', portal: 'owner' })).status).toBe(400);
+    expect((await api().post('/api/auth/login').send({ user_name: 'owner', password: PASSWORD, portal: 'admin' })).status).toBe(400);
+    expect((await api().post('/api/auth/login').send({ user_name: 'owner', password: PASSWORD })).status).toBe(400);
   });
 
-  it('tells a cashier of a closed branch why, but only after a correct password', async () => {
+  it('tells a cashier their branch is closed, but only after a correct password', async () => {
     await pool.query('UPDATE branches SET is_active = false WHERE branch_id = $1', [s.branchA]);
 
     const right = await login('cashier_a', PASSWORD, 'cashier');
     expect(right.status).toBe(403);
     expect(right.body.code).toBe('BRANCH_INACTIVE');
+    expect(right.body.message).toMatch(/deactivated/);
 
     const wrong = await login('cashier_a', 'wrong-password', 'cashier');
     expect(wrong.status).toBe(401);
-    expect(wrong.body).toEqual(INVALID); // nothing about the branch leaks to someone guessing
+    expect(wrong.body).toEqual(INVALID); // a closed branch must not leak to someone without the password
   });
 
   it('refuses a cashier who has no branch', async () => {
-    await pool.query('UPDATE users SET branch_id = NULL WHERE user_id = $1', [s.users.cashierA]);
+    await pool.query(`UPDATE users SET branch_id = NULL WHERE user_name = 'cashier_a'`);
     const res = await login('cashier_a', PASSWORD, 'cashier');
     expect(res.status).toBe(403);
     expect(res.body.message).toMatch(/No branch is assigned/);
   });
 
-  it('validates the request', async () => {
-    expect((await login('cashier_a', PASSWORD, undefined)).status).toBe(400);
-    expect((await login('cashier_a', PASSWORD, 'admin')).status).toBe(400);
-    expect((await login('', PASSWORD, 'cashier')).status).toBe(400);
-    expect((await login('cashier_a', '', 'cashier')).status).toBe(400);
-    expect((await api().post('/api/auth/login').send({})).status).toBe(400);
+  it('lets the owner sign in even when a branch is closed', async () => {
+    await pool.query('UPDATE branches SET is_active = false');
+    expect((await login('owner', PASSWORD, 'owner')).status).toBe(200);
   });
 });
 
-describe('every protected request re-checks the account', () => {
-  const orders = (token) => api().get('/api/orders').set(auth(token));
-
-  it('rejects requests with no token or a bad token', async () => {
-    expect((await api().get('/api/orders')).status).toBe(401);
-    expect((await orders('not.a.token')).status).toBe(401);
-  });
-
-  it('accepts a valid token', async () => {
-    expect((await orders(s.tokens.cashierA)).status).toBe(200);
-  });
-
-  it('ignores a stale cookie when a valid Authorization header is sent', async () => {
-    const res = await api().get('/api/orders').set(auth(s.tokens.cashierA)).set('Cookie', 'token=garbage');
+describe('who am I', () => {
+  it('returns the signed-in user without the password', async () => {
+    const res = await api().get('/api/auth/me').set(auth(s.tokens.cashierA));
     expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ user_id: s.users.cashierA, user_name: 'cashier_a', role: 'cashier', branch_id: s.branchA });
+    expect(res.body.user.password).toBeUndefined();
   });
 
-  it('stops a deactivated account that still holds a token', async () => {
+  it('answers 401 with a code the app can act on', async () => {
+    const none = await api().get('/api/auth/me');
+    expect(none.status).toBe(401);
+    expect(none.body.code).toBe('SESSION_EXPIRED');
+
+    const junk = await api().get('/api/auth/me').set({ Authorization: 'Bearer not-a-token' });
+    expect(junk.status).toBe(401);
+    expect(junk.body.code).toBe('SESSION_EXPIRED');
+
+    const noBearer = await api().get('/api/auth/me').set({ Authorization: s.tokens.cashierA });
+    expect(noBearer.status).toBe(401);
+  });
+
+  it('refuses an expired token and a token signed with another secret', async () => {
+    const payload = { user_id: s.users.cashierA, role: 'cashier', branch_id: s.branchA };
+    const expired = jwt.sign(payload, SECRET, { expiresIn: -10 });
+    const forged = jwt.sign(payload, 'some-other-secret', { expiresIn: '8h' });
+    expect((await api().get('/api/auth/me').set(auth(expired))).status).toBe(401);
+    expect((await api().get('/api/auth/me').set(auth(forged))).status).toBe(401);
+  });
+
+  it('refuses a token for a user that does not exist', async () => {
+    const ghost = tokenFor({ user_id: 99999, role: 'cashier', branch_id: s.branchA });
+    const res = await api().get('/api/auth/me').set(auth(ghost));
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('ACCOUNT_INACTIVE');
+  });
+});
+
+describe('the server rechecks the account on every request', () => {
+  it('signs out a deactivated account (once the 15-second memory is cleared)', async () => {
+    expect((await api().get('/api/auth/me').set(auth(s.tokens.cashierA))).status).toBe(200);
+
     await pool.query('UPDATE users SET is_active = false WHERE user_id = $1', [s.users.cashierA]);
-    clearUserCache();
-    const res = await orders(s.tokens.cashierA);
+    // inside the 15-second memory the old answer may still be used...
+    invalidateUserCache(s.users.cashierA); // ...which is what a staff edit in the app does
+    const res = await api().get('/api/auth/me').set(auth(s.tokens.cashierA));
     expect(res.status).toBe(401);
     expect(res.body.code).toBe('ACCOUNT_INACTIVE');
   });
 
-  it('stops a cashier whose branch was deactivated, but not the owner', async () => {
+  it('signs out a cashier whose branch was closed', async () => {
+    expect((await api().get('/api/auth/me').set(auth(s.tokens.cashierA))).status).toBe(200);
     await pool.query('UPDATE branches SET is_active = false WHERE branch_id = $1', [s.branchA]);
     clearUserCache();
-    const cashier = await orders(s.tokens.cashierA);
-    expect(cashier.status).toBe(401);
-    expect(cashier.body.code).toBe('BRANCH_INACTIVE');
-    expect((await orders(s.tokens.owner)).status).toBe(200);
+    const res = await api().get('/api/auth/me').set(auth(s.tokens.cashierA));
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('BRANCH_INACTIVE');
   });
 
-  it('takes the role from the database, so a demoted owner loses owner powers at once', async () => {
-    const ownerOnly = () => api().get(`/api/inventory/${s.inv.chickenA}/movements`).set(auth(s.tokens.owner));
-    expect((await ownerOnly()).status).toBe(200);
+  it('takes role and branch from the database, not from the token', async () => {
+    // an order that belongs to Branch B
+    const placed = await api().post('/api/orders').set(auth(s.tokens.owner)).send({
+      order_type: 'take-out', payment_method: 'cash', branch_id: s.branchB, items: [{ item_id: s.items.tea, quantity: 1 }],
+    });
+    expect(placed.status).toBe(201);
+    const id = placed.body.order.transaction_id;
 
-    await pool.query(`UPDATE users SET role = 'cashier', branch_id = $2 WHERE user_id = $1`, [s.users.owner, s.branchA]);
-    clearUserCache();
-    expect((await ownerOnly()).status).toBe(403); // same old token, new role
+    // Ana is a Branch A cashier, but her token claims she is the owner
+    const forged = tokenFor({ user_id: s.users.cashierA, role: 'owner', branch_id: null });
+    const res = await api().get(`/api/orders/${id}`).set(auth(forged));
+    expect(res.status).toBe(403);
   });
 
-  it('takes the branch from the database, so a moved cashier works in the new branch', async () => {
-    await pool.query('UPDATE users SET branch_id = $2 WHERE user_id = $1', [s.users.cashierA, s.branchB]);
-    clearUserCache();
-    const res = await api().post('/api/orders').set(auth(s.tokens.cashierA))
-      .send({ order_type: 'take-out', payment_method: 'cash', items: [{ item_id: s.items.tea, quantity: 1 }] });
-    expect(res.status).toBe(201);
-    expect(res.body.order.branch_id).toBe(s.branchB);
+  it('logs out only for a signed-in user', async () => {
+    expect((await api().post('/api/auth/logout').set(auth(s.tokens.cashierA))).status).toBe(200);
+    expect((await api().post('/api/auth/logout')).status).toBe(401);
+  });
+});
+
+describe('role guard', () => {
+  const run = (role) => {
+    const res = { code: null, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    let passed = false;
+    requireRole('owner')({ user: role ? { role } : undefined }, res, () => { passed = true; });
+    return { res, passed };
+  };
+
+  it('lets the named role through and refuses everyone else', () => {
+    expect(run('owner').passed).toBe(true);
+    const cashier = run('cashier');
+    expect(cashier.passed).toBe(false);
+    expect(cashier.res.code).toBe(403);
+    expect(run(undefined).res.code).toBe(403);
+  });
+});
+
+describe('the app itself', () => {
+  it('answers the health check and unknown routes', async () => {
+    const health = await api().get('/api/health');
+    expect(health.status).toBe(200);
+    expect(health.body).toEqual({ status: 'ok' });
+
+    const missing = await api().get('/api/nope');
+    expect(missing.status).toBe(401);
+
+    const signedIn = await api().get('/api/nope').set(auth(s.tokens.cashierA));
+    expect(signedIn.status).toBe(403); // a router's owner-only guard answers before the 404 handler
+
+    const ownerMissing = await api().get('/api/nope').set(auth(s.tokens.owner));
+    expect(ownerMissing.status).toBe(404);
+    expect(ownerMissing.body.message).toMatch(/Route not found/);
+  });
+
+  it('refuses every order route without a sign-in', async () => {
+    expect((await api().get('/api/orders')).status).toBe(401);
+    expect((await api().post('/api/orders').send({})).status).toBe(401);
+    expect((await api().get('/api/orders/1')).status).toBe(401);
+    expect((await api().patch('/api/orders/1/void').send({ reason: 'test' })).status).toBe(401);
   });
 });

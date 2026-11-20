@@ -1,4 +1,5 @@
 const { body, param, validationResult, query } = require('express-validator');
+const { isIsoDate } = require('../../utils/dates');
 
 const validate = (req, res, next) => {
   const errors = validationResult(req);
@@ -20,7 +21,8 @@ const isPesoAmount = (v) =>
   Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 
 const listOrdersRules = [
-  query('date').optional().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('date must look like 2026-10-02'),
+  query('date').optional().custom((v) => isIsoDate(v)).withMessage('date must be a real date like 2026-10-02'),
+  query('branch_id').optional().isInt({ min: 1, max: MAX_ID }).withMessage('Invalid branch_id'),
   query('order_type').optional().isIn(['dine-in', 'take-out', 'delivery']).withMessage('order_type is invalid'),
   query('payment_status').optional().isIn(['paid', 'unpaid']).withMessage('payment_status is invalid'),
   query('search').optional().isString().isLength({ max: 100 }).withMessage('search must be under 100 characters'),
@@ -109,6 +111,7 @@ const placeOrderRules = [
     .bail().trim().isLength({ max: 100 }).withMessage('customer_name must be 100 characters or fewer')
     .matches(SAFE_TEXT).withMessage('customer_name contains characters that are not allowed'),
   body('guest_count').optional({ nullable: true }).isInt({ min: 1, max: 50 }).withMessage('guest_count must be between 1 and 50'),
+  body('branch_id').optional({ nullable: true }).isInt({ min: 1, max: MAX_ID }).withMessage('Invalid branch_id'),
   body('items').isArray({ min: 1, max: 50 }).withMessage('items must be an array of 1 to 50 lines'),
   body('items.*.item_id').isInt({ min: 1, max: MAX_ID }).withMessage('Each item needs a valid item_id'),
   body('items.*.quantity').isInt({ min: 1, max: 99 }).withMessage('Each item needs a quantity from 1 to 99'),

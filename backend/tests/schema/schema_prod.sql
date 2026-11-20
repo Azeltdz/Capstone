@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict GZK5yJaKSlgFUaeyRhhRSSUVhEGR74Pw8RqFNHYNh1z723MfvEf6Rbp3N5xjrgy
+\restrict utgu5Zd1PMDa5AkuH1jAJ0adnLfty1ei8iTH0EuJmiplrz112rWi3SDh7sYkvgo
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 18.6
@@ -237,7 +237,9 @@ CREATE TABLE public.branches (
     contact_number character varying,
     table_count integer DEFAULT 0 NOT NULL,
     is_active boolean DEFAULT true,
-    created_at timestamp with time zone DEFAULT now()
+    created_at timestamp with time zone DEFAULT now(),
+    opens_at time without time zone,
+    closes_at time without time zone
 );
 
 
@@ -393,6 +395,21 @@ CREATE TABLE public.inventory (
 
 
 --
+-- Name: inventory_backup_before_sim; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.inventory_backup_before_sim (
+    inventory_id integer,
+    branch_id integer,
+    ingredient_id integer,
+    quantity_on_hand numeric(10,3),
+    reorder_threshold numeric(10,3),
+    last_updated timestamp with time zone,
+    backed_up_at timestamp with time zone
+);
+
+
+--
 -- Name: inventory_inventory_id_seq; Type: SEQUENCE; Schema: public; Owner: -
 --
 
@@ -487,6 +504,38 @@ ALTER SEQUENCE public.menu_items_item_id_seq OWNED BY public.menu_items.item_id;
 
 
 --
+-- Name: password_resets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.password_resets (
+    reset_id integer NOT NULL,
+    user_id integer NOT NULL,
+    reset_by integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: password_resets_reset_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.password_resets_reset_id_seq
+    AS integer
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: password_resets_reset_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.password_resets_reset_id_seq OWNED BY public.password_resets.reset_id;
+
+
+--
 -- Name: receipt_settings; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -494,6 +543,16 @@ CREATE TABLE public.receipt_settings (
     branch_id integer NOT NULL,
     business_name character varying,
     footer_message text
+);
+
+
+--
+-- Name: sim_row_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sim_row_log (
+    tbl text NOT NULL,
+    row_id bigint NOT NULL
 );
 
 
@@ -698,6 +757,7 @@ CREATE TABLE public.transactions (
     merged_into integer,
     payment_proof_path text,
     cleared_at timestamp with time zone,
+    is_simulated boolean DEFAULT false NOT NULL,
     CONSTRAINT chk_amount_tendered CHECK (((amount_tendered IS NULL) OR ((amount_tendered >= total_amount) AND ((payment_method)::text = 'cash'::text)))),
     CONSTRAINT chk_order_status CHECK (((order_status)::text = ANY (ARRAY['voided'::text, ('pending'::character varying)::text, ('completed'::character varying)::text]))),
     CONSTRAINT chk_payment_reference CHECK (((payment_reference IS NULL) OR (((payment_method)::text = 'gcash'::text) AND ((payment_reference)::text ~ '^[0-9]{13}$'::text)))),
@@ -742,6 +802,9 @@ CREATE TABLE public.users (
     role character varying(10) NOT NULL,
     is_active boolean DEFAULT true,
     created_at timestamp with time zone DEFAULT now(),
+    must_change_password boolean DEFAULT false NOT NULL,
+    password_changed_at timestamp with time zone,
+    temp_password_expires_at timestamp with time zone,
     CONSTRAINT users_role_check CHECK (((role)::text = ANY ((ARRAY['owner'::character varying, 'cashier'::character varying])::text[])))
 );
 
@@ -820,6 +883,13 @@ ALTER TABLE ONLY public.inventory_movements ALTER COLUMN movement_id SET DEFAULT
 --
 
 ALTER TABLE ONLY public.menu_items ALTER COLUMN item_id SET DEFAULT nextval('public.menu_items_item_id_seq'::regclass);
+
+
+--
+-- Name: password_resets reset_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_resets ALTER COLUMN reset_id SET DEFAULT nextval('public.password_resets_reset_id_seq'::regclass);
 
 
 --
@@ -977,11 +1047,27 @@ ALTER TABLE ONLY public.menu_items
 
 
 --
+-- Name: password_resets password_resets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_resets
+    ADD CONSTRAINT password_resets_pkey PRIMARY KEY (reset_id);
+
+
+--
 -- Name: receipt_settings receipt_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.receipt_settings
     ADD CONSTRAINT receipt_settings_pkey PRIMARY KEY (branch_id);
+
+
+--
+-- Name: sim_row_log sim_row_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sim_row_log
+    ADD CONSTRAINT sim_row_log_pkey PRIMARY KEY (tbl, row_id);
 
 
 --
@@ -1080,6 +1166,13 @@ CREATE INDEX idx_expenses_branch_date ON public.expenses USING btree (branch_id,
 
 
 --
+-- Name: idx_mov_ref; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_mov_ref ON public.inventory_movements USING btree (reference_type, reference_id);
+
+
+--
 -- Name: idx_movements_inventory_time; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1094,10 +1187,24 @@ CREATE INDEX idx_stock_transfers_created ON public.stock_transfers USING btree (
 
 
 --
+-- Name: idx_titems_tx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_titems_tx ON public.transaction_items USING btree (transaction_id);
+
+
+--
 -- Name: idx_transactions_branch_time; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_transactions_branch_time ON public.transactions USING btree (branch_id, transaction_at DESC);
+
+
+--
+-- Name: idx_transactions_simulated; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_transactions_simulated ON public.transactions USING btree (transaction_id) WHERE is_simulated;
 
 
 --
@@ -1122,10 +1229,45 @@ CREATE INDEX idx_transactions_unpaid ON public.transactions USING btree (branch_
 
 
 --
+-- Name: idx_tx_name_trgm; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_tx_name_trgm ON public.transactions USING gin (customer_name extensions.gin_trgm_ops);
+
+
+--
+-- Name: idx_tx_status_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_tx_status_at ON public.transactions USING btree (status, transaction_at DESC);
+
+
+--
 -- Name: idx_tx_table_active; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_tx_table_active ON public.transactions USING btree (table_id) WHERE ((cleared_at IS NULL) AND (table_id IS NOT NULL));
+
+
+--
+-- Name: idx_tx_unpaid_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_tx_unpaid_time ON public.transactions USING btree (branch_id, transaction_at DESC) WHERE ((status)::text = 'unpaid'::text);
+
+
+--
+-- Name: idx_txi_item; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_txi_item ON public.transaction_items USING btree (item_id);
+
+
+--
+-- Name: idx_txi_tx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_txi_tx ON public.transaction_items USING btree (transaction_id);
 
 
 --
@@ -1266,6 +1408,22 @@ ALTER TABLE ONLY public.inventory_movements
 
 
 --
+-- Name: password_resets password_resets_reset_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_resets
+    ADD CONSTRAINT password_resets_reset_by_fkey FOREIGN KEY (reset_by) REFERENCES public.users(user_id);
+
+
+--
+-- Name: password_resets password_resets_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.password_resets
+    ADD CONSTRAINT password_resets_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(user_id);
+
+
+--
 -- Name: receipt_settings receipt_settings_branch_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1318,7 +1476,7 @@ ALTER TABLE ONLY public.tables
 --
 
 ALTER TABLE ONLY public.transaction_containers
-    ADD CONSTRAINT transaction_containers_size_code_fkey FOREIGN KEY (size_code) REFERENCES public.container_sizes(code);
+    ADD CONSTRAINT transaction_containers_size_code_fkey FOREIGN KEY (size_code) REFERENCES public.container_sizes(code) ON UPDATE CASCADE;
 
 
 --
@@ -1450,6 +1608,12 @@ ALTER TABLE public.ingredients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.inventory ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: inventory_backup_before_sim; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.inventory_backup_before_sim ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: inventory_movements; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1462,10 +1626,22 @@ ALTER TABLE public.inventory_movements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.menu_items ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: password_resets; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.password_resets ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: receipt_settings; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.receipt_settings ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: sim_row_log; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.sim_row_log ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: stock_transfers; Type: ROW SECURITY; Schema: public; Owner: -
@@ -1519,5 +1695,5 @@ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict GZK5yJaKSlgFUaeyRhhRSSUVhEGR74Pw8RqFNHYNh1z723MfvEf6Rbp3N5xjrgy
+\unrestrict utgu5Zd1PMDa5AkuH1jAJ0adnLfty1ei8iTH0EuJmiplrz112rWi3SDh7sYkvgo
 
