@@ -48,11 +48,12 @@ export function useRefreshForecasts() {
   });
 }
 
-export function useAllocation() {
+export function useAllocation(options = {}) {
   return useQuery({
     queryKey: ["analytics", "allocation"],
     queryFn: getAllocation,
     staleTime: 60 * 1000,
+    ...options,
   });
 }
 

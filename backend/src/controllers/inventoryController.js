@@ -5,10 +5,12 @@ const {
 const { getBranchById } = require('../models/branchModel');
 const { getIngredientById } = require('../models/ingredientModel');
 const { isWholeUnit } = require('../constants/units');
+const { isBranchRole, can } = require('../utils/permissions');
+
 const wholeError = { message: 'Pieces must be whole numbers (no decimals).' };
 
 function assertBranchAccess(req, branchId) {
-  if (req.user.role === 'cashier' && Number(branchId) !== req.user.branch_id) {
+  if (isBranchRole(req.user.role) && Number(branchId) !== req.user.branch_id) {
     const err = new Error('Forbidden');
     err.statusCode = 403;
     throw err;
@@ -24,7 +26,9 @@ async function listInventory(req, res, next) {
     const branch = await getBranchById(branchId);
     if (!branch) return res.status(404).json({ message: 'Branch not found' });
 
-    res.json(await getInventoryByBranch(branchId));
+    const rows = await getInventoryByBranch(branchId);
+    // Kitchen staff never receive cost fields: they are removed here, not just hidden on screen.
+    res.json(req.user.role === 'kitchen' ? rows.map(({ unit_cost, ...rest }) => rest) : rows);
   } catch (err) { next(err); }
 }
 
@@ -102,10 +106,21 @@ async function removeInventoryEntry(req, res, next) {
   } catch (err) { next(err); }
 }
 
+const MOVEMENT_PERMISSION = { restock: 'inventory:restock', spoilage: 'inventory:spoilage', adjustment: 'inventory:count' };
+
 async function addMovement(req, res, next) {
   try {
+    const id = Number(req.params.id);
+    if (!can(req.user.role, MOVEMENT_PERMISSION[req.body.type])) {
+      return res.status(403).json({ message: 'You are not allowed to record this kind of stock change.' });
+    }
+    // A branch-bound user can only change their own branch's stock.
+    if (isBranchRole(req.user.role)) {
+      const row = await getInventoryById(id);
+      if (!row || row.branch_id !== req.user.branch_id) return res.status(404).json({ message: 'Inventory record not found' });
+    }
     const result = await recordMovement({
-      inventory_id: Number(req.params.id),
+      inventory_id: id,
       type: req.body.type,
       quantity: Number(req.body.quantity),
       unit: req.body.unit,
@@ -119,7 +134,10 @@ async function addMovement(req, res, next) {
 async function getMovements(req, res, next) {
   try {
     const id = Number(req.params.id);
-    if (!(await getInventoryById(id))) return res.status(404).json({ message: 'Inventory record not found' });
+    const row = await getInventoryById(id);
+    if (!row || (isBranchRole(req.user.role) && row.branch_id !== req.user.branch_id)) {
+      return res.status(404).json({ message: 'Inventory record not found' });
+    }
     const page = Math.max(1, Math.trunc(Number(req.query.page)) || 1);
     const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(req.query.pageSize)) || 25));
     const { rows, total } = await listMovements(id, pageSize, (page - 1) * pageSize);

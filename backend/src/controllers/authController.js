@@ -3,6 +3,7 @@ const { findUserByUsername, findUserById, getPasswordHash, setOwnPassword } = re
 const generateToken = require('../utils/generateToken');
 const { invalidateUserCache } = require('../middleware/authMiddleware');
 const { isWithinHours, describeHours } = require('../utils/shift');
+const { isBranchRole, permissionsFor } = require('../utils/permissions');
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 const BAD_LOGIN = { message: 'Invalid Credentials' };
@@ -22,7 +23,7 @@ async function login(req, res, next) {
       return res.status(401).json(BAD_LOGIN);
     }
 
-    if (user.role === 'cashier' && (!user.branch_id || user.branch_is_active === false)) {
+    if (isBranchRole(user.role) && (!user.branch_id || user.branch_is_active === false)) {
       return res.status(403).json({
         message: user.branch_id
           ? 'Your branch is deactivated. Please contact the owner.'
@@ -31,7 +32,7 @@ async function login(req, res, next) {
       });
     }
 
-    if (user.role === 'cashier' && !isWithinHours(user.branch_opens_at, user.branch_closes_at)) {
+    if (isBranchRole(user.role) && !isWithinHours(user.branch_opens_at, user.branch_closes_at)) {
       return res.status(403).json({
         message: `Your branch is closed right now. Cashiers can sign in around opening hours (${describeHours(user.branch_opens_at, user.branch_closes_at)}). Please contact the owner.`,
         code: 'OUTSIDE_HOURS',
@@ -47,6 +48,7 @@ async function login(req, res, next) {
         user_name: user.user_name,
         role: user.role,
         branch_id: user.branch_id,
+        permissions: permissionsFor(user.role),
         must_change_password: !!user.must_change_password,
       },
     });
@@ -59,7 +61,7 @@ async function getMe(req, res, next) {
   try {
     const user = await findUserById(req.user.user_id);
     if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json({ user });
+    res.json({ user: { ...user, permissions: permissionsFor(user.role) } });
   } catch (err) {
     next(err);
   }
@@ -90,6 +92,7 @@ async function changePassword(req, res, next) {
         user_name: user.user_name,
         role: user.role,
         branch_id: user.branch_id,
+        permissions: permissionsFor(user.role),
         must_change_password: false,
       },
     });

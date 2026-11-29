@@ -3,8 +3,8 @@ import {
   getSettings, updateSettings, getSecurityStatus, getReceiptSettings, updateReceiptSettings,
 } from "../api/settings";
 
-export function useSettings() {
-  return useQuery({ queryKey: ["settings"], queryFn: getSettings });
+export function useSettings(options = {}) {
+  return useQuery({ queryKey: ["settings"], queryFn: getSettings, ...options, });
 }
 
 export function useUpdateSettings() {

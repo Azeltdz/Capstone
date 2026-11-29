@@ -4,7 +4,7 @@ import { useMinuteClock } from "../hooks/useMinuteClock";
 import { formatClock, formatLongDate, initialsOf } from "../utils/format";
 import logo from "../assets/logoClear.png";
 
-const ROLE_LABEL = { owner: "Owner", cashier: "Cashier" };
+const ROLE_LABEL = { owner: "Owner", cashier: "Cashier", kitchen: "Kitchen" }
 const ICON_PROPS = { size: 16, strokeWidth: 2, "aria-hidden": true };
 
 export default function Topbar({ branchLabel, showClock = false, showDate = false }) {

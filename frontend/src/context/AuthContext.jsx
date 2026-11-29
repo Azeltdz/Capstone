@@ -44,8 +44,14 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, [queryClient]);
 
+  // The owner can always do everything. Other roles use the permission list the server sent at sign-in.
+  const can = useCallback(
+    (permission) => user?.role === "owner" || (user?.permissions ?? []).includes(permission),
+    [user]
+  );
+
   return (
-    <AuthContext.Provider value={{ user, login, logout, applySession }}>
+    <AuthContext.Provider value={{ user, login, logout, applySession, can }}>
       {user?.must_change_password ? (
         <ForcePasswordChange user={user} onDone={applySession} onSignOut={logout} />
       ) : (

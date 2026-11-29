@@ -20,6 +20,7 @@ const analyticsRoutes = require('./src/routes/analyticsRoutes');
 const transactionRoutes = require('./src/routes/transactionRoutes');
 const transferRoutes = require('./src/routes/transferRoutes');
 const expenseRoutes = require('./src/routes/expenseRoutes');
+const kitchenRoutes = require('./src/routes/kitchenRoutes');
 
 const config = require('./src/config/config');
 const { notFound, errorHandler } = require('./src/middleware/errorHandler');
@@ -65,6 +66,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/branches', branchRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/expenses', expenseRoutes);
+app.use('/api/kitchen', kitchenRoutes);
 app.use('/api', tableRoutes);
 app.use('/api/staff', staffRoutes);
 app.use('/api/ingredients', ingredientRoutes);

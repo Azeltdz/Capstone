@@ -1,15 +1,16 @@
 const bcrypt = require('bcrypt');
 const { findUserByUsername, createUser } = require('../models/userModel');
 const { getBranchById } = require ('../models/branchModel');
+const { isBranchRole } = require('../utils/permissions');
 
 async function createStaffAccount({ branch_id, full_name, user_name, password, role }) {
-  if (role === 'cashier' && !branch_id) {
-    const err = new Error('Cashier accounts must be assigned a branch');
+  if (isBranchRole(role) && !branch_id) {
+    const err = new Error('This account must be assigned a branch');
     err.statusCode = 400;
     throw err;
   }
 
-  if (role === 'cashier') {
+  if (isBranchRole(role)) {
     const branch = await getBranchById(branch_id);
     if (!branch) { const err = new Error('Branch not found'); err.statusCode = 400; throw err; }
     if (!branch.is_active) {

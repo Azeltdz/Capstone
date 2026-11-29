@@ -33,6 +33,7 @@ export function useLowStock(branchId, options = {}) {
 function invalidateInventory(queryClient) {
   queryClient.invalidateQueries({ queryKey: ["inventory"] });
   queryClient.invalidateQueries({ queryKey: ["analytics"] });
+  queryClient.invalidateQueries({ queryKey: ["kitchen"] });
 }
 
 export function useAddInventoryItem() {

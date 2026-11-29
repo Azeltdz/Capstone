@@ -26,17 +26,22 @@ const EMPTY_ADD_FORM = { full_name: "", user_name: "", password: "", role: "cash
 const ROLES = [
   { value: "cashier", label: "Cashier" },
   { value: "owner", label: "Owner" },
+  { value: "kitchen", label: "Kitchen" },
 ];
 const ROLE_FILTERS = [
   { value: "all", label: "All roles" },
   { value: "cashier", label: "Cashiers" },
   { value: "owner", label: "Owners" },
+  { value: "kitchen", label: "Kitchen" },
 ];
 const STATUS_FILTERS = [
   { value: "all", label: "All accounts" },
   { value: "active", label: "Active" },
   { value: "inactive", label: "Deactivated" },
 ];
+
+const ROLE_LABEL = { owner: "Owner", cashier: "Cashier", kitchen: "Kitchen" };
+const ROLE_CHIP = { owner: "ui-chip--purple", cashier: "ui-chip--info", kitchen: "ui-chip--ok" };
 
 function RoleField({ value, onChange }) {
   return (
@@ -140,14 +145,14 @@ export default function StaffView() {
       if (!addForm.full_name.trim()) throw new Error("Full name is required.");
       if (addForm.user_name.trim().length < 3) throw new Error("Username must be at least 3 characters.");
       if (addForm.password.length < 6) throw new Error("Password must be at least 6 characters.");
-      if (addForm.role === "cashier" && !addForm.branch_id) throw new Error("Please choose a branch.");
+      if (addForm.role !== "owner" && !addForm.branch_id) throw new Error("Please choose a branch.");
 
       await createStaff.mutateAsync({
         full_name: addForm.full_name.trim(),
         user_name: addForm.user_name.trim(),
         password: addForm.password,
         role: addForm.role,
-        ...(addForm.role === "cashier" ? { branch_id: Number(addForm.branch_id) } : {}),
+        ...(addForm.role !== "owner" ? { branch_id: Number(addForm.branch_id) } : {}),
       });
       setShowAddModal(false);
     } catch (err) {
@@ -172,7 +177,7 @@ export default function StaffView() {
       ...prev,
       role: newRole,
       branch_id:
-        newRole === "cashier" && !prev.branch_id
+        newRole !== "owner" && !prev.branch_id
           ? String(activeBranches[0]?.branch_id ?? "")
           : prev.branch_id,
     }));
@@ -183,13 +188,13 @@ export default function StaffView() {
     setEditError("");
     try {
       if (!editForm.full_name.trim()) throw new Error("Full name is required.");
-      if (editForm.role === "cashier" && !editForm.branch_id) throw new Error("Please choose a branch.");
+      if (editForm.role !== "owner" && !editForm.branch_id) throw new Error("Please choose a branch.");
 
       await updateStaff.mutateAsync({
         id: editingRow.user_id,
         full_name: editForm.full_name.trim(),
         role: editForm.role,
-        branch_id: editForm.role === "cashier" ? Number(editForm.branch_id) : null,
+        branch_id: editForm.role !== "owner" ? Number(editForm.branch_id) : null,
       });
       setEditingRow(null);
     } catch (err) {
@@ -302,7 +307,7 @@ export default function StaffView() {
 
   const total = staff.length;
   const activeAccounts = staff.filter((s) => s.is_active).length;
-  const cashiers = staff.filter((s) => s.role === "cashier").length;
+  const cashiers = staff.filter((s) => s.role !== "owner").length;
   const owners = staff.filter((s) => s.role === "owner").length;
   const branchCount = new Set(staff.filter((s) => s.branch_id).map((s) => s.branch_id)).size;
   const updatedLabel = dataUpdatedAt ? format(new Date(dataUpdatedAt), "h:mm a") : "";
@@ -355,7 +360,7 @@ export default function StaffView() {
         <section className="kpi-grid" aria-label="Staff summary">
           <StatCard icon={Users} tone="navy" label="Total Staff" value={total} change={`Across ${branchCount} ${branchCount === 1 ? "Branch" : "Branches"}`} changeType="muted" />
           <StatCard icon={UserCheck} tone="green" label="Active accounts" value={activeAccounts} change={`${total - activeAccounts} Deactivated`} changeType="muted" />
-          <StatCard icon={Store} tone="blue" label="Cashiers" value={cashiers} change="Take Orders at a Branch" changeType="muted" />
+          <StatCard icon={Store} tone="blue" label="Cashiers" value={cashiers} change={`${staff.filter((s) => s.role === "kitchen").length} kitchen staff`} changeType="muted" />
           <StatCard icon={ShieldCheck} tone="purple" label="Owners" value={owners} change="Full Access" changeType="muted" />
         </section>
       )}
@@ -466,8 +471,8 @@ export default function StaffView() {
                           {row.branch_id ? branchName(row.branch_id) : "All branches"}
                         </td>
                         <td data-label="Role">
-                          <span className={`ui-chip ${isOwner ? "ui-chip--purple" : "ui-chip--info"}`}>
-                            {isOwner ? "Owner" : "Cashier"}
+                          <span className={`ui-chip ${ROLE_CHIP[row.role] ?? "ui-chip--info"}`}>
+                            {ROLE_LABEL[row.role] ?? row.role}
                           </span>
                         </td>
                         <td data-label="Status">
@@ -550,7 +555,7 @@ export default function StaffView() {
               <button
                 type="submit"
                 className="ui-btn ui-btn--primary"
-                disabled={createStaff.isPending || (addForm.role === "cashier" && activeBranches.length === 0)}
+                disabled={createStaff.isPending || (addForm.role !== "owner" && activeBranches.length === 0)}
               >
                 {createStaff.isPending ? "Creating…" : "Create account"}
               </button>
@@ -576,7 +581,7 @@ export default function StaffView() {
               </label>
             </div>
             <RoleField value={addForm.role} onChange={(role) => setAddForm({ ...addForm, role })} />
-            {addForm.role === "cashier" && (
+            {addForm.role !== "owner" && (
               <BranchField value={addForm.branch_id} branches={activeBranches} onChange={(branch_id) => setAddForm({ ...addForm, branch_id })} />
             )}
             <FormError message={addError} />
@@ -611,7 +616,7 @@ export default function StaffView() {
                 onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })} />
             </label>
             <RoleField value={editForm.role} onChange={handleEditRoleChange} />
-            {editForm.role === "cashier" && (
+            {editForm.role !== "owner" && (
               <BranchField value={editForm.branch_id} branches={activeBranches} onChange={(branch_id) => setEditForm({ ...editForm, branch_id })} />
             )}
             <FormError message={editError} />
@@ -657,14 +662,14 @@ export default function StaffView() {
             ) : (
               <p className="ui-message">
                 <strong>{confirmRow.full_name}</strong> (@{confirmRow.user_name}) will be able to sign in again
-                {confirmRow.role === "cashier" && confirmRow.branch_id
+                {confirmRow.role !== "owner" && confirmRow.branch_id
                   ? ` and take orders at ${branchName(confirmRow.branch_id)}.`
                   : "."}
               </p>
             )}
 
             {!confirmRow.is_active &&
-              confirmRow.role === "cashier" &&
+              confirmRow.role !== "owner" &&
               branches.find((b) => b.branch_id === confirmRow.branch_id)?.is_active === false && (
                 <p className="dash-alert dash-alert--warn" role="status">
                   <AlertTriangle size={16} aria-hidden="true" />

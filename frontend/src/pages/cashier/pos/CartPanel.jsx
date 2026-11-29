@@ -287,17 +287,6 @@ export default function CartPanel({
               <div className="cart-pwd__fields">
                 <p className="notice notice--info">Untick dishes the PWD isn't eating. Only ticked items get the discount.</p>
                 {submitted && errors.pwdItems && <p className="field-error">{errors.pwdItems}</p>}
-
-                <div className="cart-field">
-                  <label className="cart-field__label" htmlFor={pwdNameId}>PWD name <span className="cart-field__hint">Optional</span></label>
-                  <input id={pwdNameId} type="text" className="cart-input" maxLength={LIMITS.pwdName} value={pwd.name} onChange={(e) => onPwdChange({ name: cleanText(e.target.value) })} autoComplete="off" aria-invalid={!!errors.pwdName} />
-                  {errors.pwdName && <p className="field-error">{errors.pwdName}</p>}
-                </div>
-                <div className="cart-field">
-                  <label className="cart-field__label" htmlFor={pwdIdId}>PWD ID number <span className="cart-field__hint">Optional</span></label>
-                  <input id={pwdIdId} type="text" className="cart-input" maxLength={LIMITS.pwdId} value={pwd.id} onChange={(e) => onPwdChange({ id: cleanId(e.target.value) })} autoComplete="off" aria-invalid={!!errors.pwdId} />
-                  {errors.pwdId && <p className="field-error">{errors.pwdId}</p>}
-                </div>
               </div>
             )}
           </div>

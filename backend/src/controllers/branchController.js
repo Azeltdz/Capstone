@@ -11,11 +11,12 @@ const { DEFAULT_SETTINGS } = require('../constants/settingsDefaults');
 const { getBranchPaceStats } = require('../models/analyticsModel');
 const { evaluatePace } = require('../utils/anomaly');
 const { clearUserCache } = require('../middleware/authMiddleware');
+const { isBranchRole } = require('../utils/permissions');
 
 // GET /api/branches
 async function listBranches(req, res, next) {
   try {
-    if (req.user.role === 'cashier') {
+    if (isBranchRole(req.user.role)) {
       const branch = await getBranchById(req.user.branch_id);
       return res.json(branch ? [branch] : []);
     }
@@ -30,7 +31,7 @@ async function getBranch(req, res, next) {
   try {
     const { id } = req.params;
 
-    if (req.user.role === 'cashier' && Number(id) !== req.user.branch_id) {
+    if (isBranchRole(req.user.role) && Number(id) !== req.user.branch_id) {
       return res.status(403).json({ message: 'Forbidden' });
     }
 

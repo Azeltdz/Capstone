@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { NavLink, matchPath, useLocation } from "react-router-dom";
 import {
   BookOpen, Calculator, ClipboardList, Ellipsis, LayoutDashboard, LogOut, Package, PanelLeftClose, PanelLeftOpen,
-  Receipt, ReceiptText, Settings, Store, TrendingUp, Users, UtensilsCrossed, X,
+  Receipt, ReceiptText, Settings, Store, TrendingUp, Users, UtensilsCrossed, X, ShoppingBasket,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import ConfirmDialog from "./ConfirmDialog";
@@ -26,6 +26,8 @@ const ICONS = {
   staff: <Users {...ICON_PROPS} />,
   branches: <Store {...ICON_PROPS} />,
   settings: <Settings {...ICON_PROPS} />,
+
+  shopping: <ShoppingBasket {...ICON_PROPS} />
 };
 
 // Most links a phone tab bar can hold, counting the "More" tab.

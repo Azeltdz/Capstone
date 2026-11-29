@@ -4,6 +4,7 @@ const { getAllStaff, getStaffByBranch, findUserById, updateUser, resetUserPasswo
 const { createStaffAccount } = require('../services/userService');
 const { invalidateUserCache } = require('../middleware/authMiddleware');
 const { getBranchById } = require ('../models/branchModel');
+const { isBranchRole } = require('../utils/permissions');
 
 // GET /api/staff  (owner only — ?branchId= optional filter)
 async function listStaff(req, res, next) {
@@ -48,8 +49,8 @@ async function editStaff(req, res, next) {
     const requested = req.body.branch_id !== undefined ? req.body.branch_id : current.branch_id;
     const branch_id = role === 'owner' ? null : requested;
 
-    if (role === 'cashier') {
-      if (!branch_id) return res.status(400).json({ message: 'A cashier must be assigned to a branch.' });
+    if (isBranchRole(role)) {
+      if (!branch_id) return res.status(400).json({ message: 'This account must be assigned to a branch.' });
       if (Number(branch_id) !== current.branch_id) {
         const branch = await getBranchById(branch_id);
         if (!branch) return res.status(400).json({ message: 'Branch not found' });

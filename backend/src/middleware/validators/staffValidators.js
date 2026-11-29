@@ -10,7 +10,7 @@ const createStaffRules = [
   body('full_name').notEmpty().withMessage('Full name is required'),
   body('user_name').isLength({ min: 3 }).withMessage('Username must be at least 3 characters'),
   body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
-  body('role').isIn(['owner', 'cashier']).withMessage('Role must be owner or cashier'),
+  body('role').isIn(['owner', 'cashier', 'kitchen']).withMessage('Role must be owner or cashier'),
   validate,
 ];
 

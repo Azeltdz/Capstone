@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config/config');
 const { findUserById } = require('../models/userModel');
 const { isWithinHours, describeHours } = require('../utils/shift');
+const { isBranchRole, kitchenAllows } = require('../utils/permissions');
 
 const CACHE_MS = 15 * 1000;
 const cache = new Map();
@@ -43,17 +44,21 @@ async function protect(req, res, next) {
       if (decoded.iat < changedAt) return deny(res, 'SESSION_EXPIRED', 'Your password was changed. Please sign in again.');
     }
 
-    if (user.role === 'cashier' && (!user.branch_id || user.branch_is_active === false)) {
+    // Branch-bound roles (cashier, kitchen) need an active branch and must work inside its opening hours.
+    if (isBranchRole(user.role) && (!user.branch_id || user.branch_is_active === false)) {
       return deny(res, 'BRANCH_INACTIVE', 'Your branch is deactivated');
     }
-
-    // Cashiers can only work inside the branch's opening hours. Owners are never limited.
-    if (user.role === 'cashier' && !isWithinHours(user.branch_opens_at, user.branch_closes_at)) {
+    if (isBranchRole(user.role) && !isWithinHours(user.branch_opens_at, user.branch_closes_at)) {
       return deny(res, 'OUTSIDE_HOURS', `Your branch is closed right now (${describeHours(user.branch_opens_at, user.branch_closes_at)}).`);
     }
 
     if (user.must_change_password && !ALLOWED_WHILE_CHANGING.has(req.originalUrl.split('?')[0])) {
       return res.status(403).json({ message: 'Choose a new password first', code: 'PASSWORD_CHANGE_REQUIRED' });
+    }
+
+    // Kitchen accounts are deny-by-default: anything not on the short allow-list is refused here.
+    if (user.role === 'kitchen' && !kitchenAllows(req.method, req.originalUrl)) {
+      return res.status(403).json({ message: 'Forbidden' });
     }
 
     req.user = { user_id: user.user_id, role: user.role, branch_id: user.branch_id };

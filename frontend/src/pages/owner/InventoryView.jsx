@@ -22,6 +22,8 @@ import { UNIT_OPTIONS, convert, isWholeUnit } from "../../constants/units";
 import { formatPeso } from "../../utils/format";
 import StockModal from "./inventory/StockModal";
 import MovementsModal from "./inventory/MovementsModal";
+import { useAuth } from "../../context/AuthContext";
+import { useKitchenCover } from "../../hooks/useKitchen";
 
 
 const EMPTY_FORM = { branchId: "", name: "", unit: "", unitCost: "", onHand: "", reorder: "" };
@@ -57,7 +59,10 @@ function displayStock(value, unit, larger) {
 
 export default function InventoryView() {
   const [searchInput, setSearchInput] = useState("");
-  const [branch, setBranch] = useState("all");
+  const { user, can } = useAuth();
+  const kitchen = user?.role === "kitchen";
+  const canManage = can("inventory:manage"); // owner only: add, edit, delete, costs
+  const [branch, setBranch] = useState(kitchen ? String(user.branch_id) : "all");
   const [status, setStatus] = useState("all");
   const [stockTarget, setStockTarget] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
@@ -83,12 +88,12 @@ export default function InventoryView() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const { data: settings } = useSettings();
-
-  const { data: allocation } = useAllocation();
+  const { data: settings } = useSettings({ enabled: canManage });
+  const { data: allocation } = useAllocation({ enabled: !kitchen });
+  const { data: kitchenCover = [] } = useKitchenCover({ enabled: kitchen });
   const usageByStock = useMemo(
-    () => new Map((allocation?.usage ?? []).map((u) => [`${u.branch_id}:${u.ingredient_id}`, u])),
-    [allocation]
+    () => new Map((kitchen ? kitchenCover : allocation?.usage ?? []).map((u) => [`${u.branch_id}:${u.ingredient_id}`, u])),
+    [kitchen, kitchenCover, allocation]
   );
 
   function coverCell(item) {
@@ -122,9 +127,13 @@ export default function InventoryView() {
     [items]
   );
 
-  const hasFilters = branch !== "all" || status !== "all" || searchInput.trim() !== "";
+  const hasFilters = (!kitchen && branch !== "all") || status !== "all" || searchInput.trim() !== "";
+
   function clearFilters() {
-    setBranch("all");
+    if (!kitchen) {
+      setBranch("all");
+    }
+
     setStatus("all");
     setSearchInput("");
   }
@@ -243,16 +252,19 @@ export default function InventoryView() {
         </span>
 
         <div className="dash-bar__filters">
-          <label className="dash-select">
-            <span className="sr-only">Branch</span>
-            <Store className="dash-select__icon" size={16} aria-hidden="true" />
-            <select className="dash-select__control" value={branch} onChange={(e) => setBranch(e.target.value)}>
-              <option value="all">All branches</option>
-              {branches.map((b) => (
-                <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
-              ))}
-            </select>
-          </label>
+
+          {!kitchen && (
+            <label className="dash-select">
+              <span className="sr-only">Branch</span>
+              <Store className="dash-select__icon" size={16} aria-hidden="true" />
+              <select className="dash-select__control" value={branch} onChange={(e) => setBranch(e.target.value)}>
+                <option value="all">All branches</option>
+                {branches.map((b) => (
+                  <option key={b.branch_id} value={String(b.branch_id)}>{b.branch_name}</option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label className="dash-select">
             <span className="sr-only">Stock status</span>
@@ -382,9 +394,11 @@ export default function InventoryView() {
             <button type="button" className="ui-btn" onClick={() => setStockTarget({ item: null, type: "restock" })}>
               <Truck size={16} aria-hidden="true" /> Log delivery
             </button>
-            <button type="button" className="ui-btn ui-btn--primary" onClick={openAdd}>
-              <Plus size={16} aria-hidden="true" /> Add item
-            </button>
+            {canManage && (
+              <button type="button" className="ui-btn ui-btn--primary" onClick={openAdd}>
+                <Plus size={16} aria-hidden="true" /> Add item
+              </button>
+            )}
           </div>
         </div>
 
@@ -410,10 +424,12 @@ export default function InventoryView() {
               <button type="button" className="ui-btn" onClick={clearFilters}>
                 <FilterX size={16} aria-hidden="true" /> Clear filters
               </button>
-            ) : (
-              <button type="button" className="ui-btn ui-btn--primary" onClick={openAdd}>
-                <Plus size={16} aria-hidden="true" /> Add item
-              </button>
+            ) : ( 
+              canManage && (
+                <button type="button" className="ui-btn ui-btn--primary" onClick={openAdd}>
+                  <Plus size={16} aria-hidden="true" /> Add item
+                </button>
+              )
             )}
           </div>
         ) : (
@@ -481,27 +497,32 @@ export default function InventoryView() {
                             >
                               <HistoryIcon size={18} aria-hidden="true" />
                             </button>
-                            <button
-                              type="button"
-                              className="ui-icon-btn"
-                              onClick={() => openEdit(item)}
-                              aria-label={`Set reorder level for ${item.ingredient_name}`}
-                              title="Reorder level"
-                            >
-                              <SlidersHorizontal size={18} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="ui-icon-btn ui-icon-btn--danger"
-                              onClick={() => {
-                                setFormError("");
-                                setDeleting(item);
-                              }}
-                              aria-label={`Delete ${item.ingredient_name}`}
-                              title="Delete"
-                            >
-                              <Trash2 size={18} aria-hidden="true" />
-                            </button>
+                            {canManage && (
+                              <button
+                                type="button"
+                                className="ui-icon-btn"
+                                onClick={() => openEdit(item)}
+                                aria-label={`Set reorder level for ${item.ingredient_name}`}
+                                title="Reorder level"
+                              >
+                                <SlidersHorizontal size={18} aria-hidden="true" />
+                              </button>
+                            )}
+
+                            {canManage && (
+                              <button
+                                type="button"
+                                className="ui-icon-btn ui-icon-btn--danger"
+                                onClick={() => {
+                                  setFormError("");
+                                  setDeleting(item);
+                                }}
+                                aria-label={`Delete ${item.ingredient_name}`}
+                                title="Delete"
+                              >
+                                <Trash2 size={18} aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

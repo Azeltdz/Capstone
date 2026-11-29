@@ -55,7 +55,7 @@ export default function LoginPage({ portal = "cashier" }) {
     document.title = `${heading} · Filipee's Bistro`;
 
     let robots;
-    if (portal === "owner") {
+    if (portal === "owner" || portal === "kitchen") {
       robots = document.createElement("meta");
       robots.name = "robots";
       robots.content = "noindex, nofollow";

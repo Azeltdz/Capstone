@@ -9,6 +9,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import {
   CASHIER_LOGIN_PATH,
   OWNER_LOGIN_PATH,
+  KITCHEN_LOGIN_PATH,
 } from "./constants/routes";
 
 import LoginPage from "./pages/LoginPage";
@@ -28,6 +29,8 @@ const AnalyticsView = lazy(() => import("./pages/owner/AnalyticsView"));
 const StaffView = lazy(() => import("./pages/owner/StaffView"));
 const BranchesView = lazy(() => import("./pages/owner/BranchesView"));
 const SettingsView = lazy(() => import("./pages/owner/SettingsView"));
+const KitchenLayout = lazy(() => import("./pages/kitchen/KitchenLayout"));
+const ShoppingListView = lazy(() => import("./pages/kitchen/ShoppingListView"));
 
 
 function PageLoader() {
@@ -55,6 +58,11 @@ export default function App() {
               element={<LoginPage key="owner" portal="owner" />}
             />
 
+            <Route 
+              path={KITCHEN_LOGIN_PATH} 
+              element={<LoginPage key="kitchen" portal="kitchen" />} 
+            />
+
             {/* Cashier Portal */}
             <Route
               path="/cashier"
@@ -68,6 +76,20 @@ export default function App() {
               <Route path="pos" element={<POSView />} />
               <Route path="tables" element={<TablesView />} />
               <Route path="orders" element={<OrdersView />} />
+            </Route>
+
+            {/* Kitchen Portal */}
+            <Route
+              path="/kitchen"
+              element={
+                <ProtectedRoute allowedRoles={["kitchen"]}>
+                  <KitchenLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Navigate to="inventory" replace />} />
+              <Route path="inventory" element={<InventoryView />} />
+              <Route path="shopping-list" element={<ShoppingListView />} />
             </Route>
 
             {/* Owner Portal */}
