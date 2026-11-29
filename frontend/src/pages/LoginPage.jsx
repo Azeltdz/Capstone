@@ -22,6 +22,7 @@ import heroBg from "../assets/lg-background.jpg";
 const HEADING = {
   cashier: { lead: "Cashier", accent: "Sign-In" },
   owner: { lead: "Owner", accent: "Sign-In" },
+  kitchen: { lead: "Kitchen", accent: "Sign-In" },
 };
 
 // Notices are not user mistakes, so they are not styled as errors.
