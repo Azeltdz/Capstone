@@ -14,5 +14,6 @@ router.get('/branch-anomalies', c.getBranchAnomalies);
 router.get('/food-costing', c.getFoodCosting);
 router.get('/dashboard', c.getDashboard);
 router.get('/branch-comparison', c.getBranchComparison);
+router.get('/insights', c.getInsights);
 
 module.exports = router;

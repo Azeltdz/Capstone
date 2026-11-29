@@ -2,6 +2,28 @@ const pool = require('../config/db');
 const { manilaToday, shiftDate } = require('../utils/dates');
 const TZ = "Asia/Manila";
 
+// Callers that ask at the same moment share one query. The short lifetime keeps stock figures fresh.
+const shared = new Map();
+const lastGood = new Map();
+function share(key, ttlMs, fn, { staleOk = false } = {}) {
+  const hit = shared.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = fn().then(
+    (value) => { lastGood.set(key, value); return value; },
+    (err) => {
+      shared.delete(key); // never keep a failure
+      // If the database hiccups, the last good copy keeps the page working.
+      if (staleOk && lastGood.has(key)) {
+        console.warn(`Using last known ${key} after error:`, err.message);
+        return lastGood.get(key);
+      }
+      throw err;
+    }
+  );
+  shared.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
 // Completed days only (yesterday back N days), Manila time, all active branches.
 async function getDailyItemSales(windowDays) {
   const to = manilaToday();
@@ -40,6 +62,10 @@ async function getActiveItems() {
 }
 
 async function getBomRows() {
+  return share('bom', 5000, fetchBomRows, { staleOk: true });
+}
+
+async function fetchBomRows() {
   const { rows } = await pool.query(
     'SELECT item_id, ingredient_id, quantity_per_unit FROM bill_of_materials'
   );
@@ -47,13 +73,17 @@ async function getBomRows() {
 }
 
 async function getStockRows(branchId) {
+  const all = await share('stock:all', 5000, fetchAllStockRows, { staleOk: true });
+  return branchId == null ? all : all.filter((r) => r.branch_id === branchId);
+}
+
+async function fetchAllStockRows() {
   const { rows } = await pool.query(
     `SELECT inv.branch_id, inv.ingredient_id, ing.ingredient_name, ing.unit, inv.quantity_on_hand
       FROM inventory inv
       JOIN ingredients ing ON ing.ingredient_id = inv.ingredient_id
       JOIN branches b ON b.branch_id = inv.branch_id AND b.is_active = true
-      WHERE ($1::int IS NULL OR inv.branch_id = $1)`,
-    [branchId]
+      ORDER BY inv.branch_id, inv.ingredient_id`
   );
   return rows;
 }
@@ -155,6 +185,10 @@ async function getBranchDashboardStats(from = manilaToday(), to = from) {
 
 // Orders so far today vs. the average count by this same time of day over the previous N days.
 async function getBranchPaceStats(windowDays) {
+  return share(`pace:${windowDays}`, 15000, () => fetchBranchPaceStats(windowDays));
+}
+
+async function fetchBranchPaceStats(windowDays) {
   const { rows } = await pool.query(
     `
     SELECT b.branch_id,
@@ -334,3 +368,11 @@ module.exports = {
   getLatestForecasts, getDashboardData, getBranchComparison,
   getFoodCostingData,
 };
+
+// Load stock and recipes once at startup so the first Analytics visit is instant.
+if (process.env.NODE_ENV !== 'test') {
+  setTimeout(() => {
+    getStockRows(null).catch((e) => console.warn('Warm-up (stock) failed:', e.message));
+    getBomRows().catch((e) => console.warn('Warm-up (recipes) failed:', e.message));
+  }, 2000);
+}

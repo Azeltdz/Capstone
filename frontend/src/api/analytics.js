@@ -10,5 +10,12 @@ export const getBranchAnomalies = () => apiFetch("/api/analytics/branch-anomalie
 export const refreshForecasts = () => apiFetch("/api/analytics/forecasts/refresh", { method: "POST" });
 export const getFoodCosting = () => apiFetch("/api/analytics/food-costing");
 export const getAllocation = () => apiFetch("/api/analytics/allocation");
+export const getInsights = (branchId, force = false) => {
+  const q = new URLSearchParams();
+  if (branchId) q.set("branchId", branchId);
+  if (force) q.set("force", "1");
+  const s = q.toString();
+  return apiFetch(`/api/analytics/insights${s ? `?${s}` : ""}`);
+};
 export const getBranchComparison = (range) =>
   apiFetch(`/api/analytics/branch-comparison${typeof range === "string" ? `?period=${range}` : rangeQuery(range)}`);

@@ -16,6 +16,7 @@ import Dialog from "../../components/Dialog";
 import Pagination from "../../components/Pagination";
 import SearchSelect from "../../components/SearchSelect";
 import { useBranches } from "../../hooks/useBranches";
+import AiInsightsPanel from "./AiInsightsPanel";
 import { useTrends, useProcurement, useBranchAnomalies, useRefreshForecasts, useAllocation } from "../../hooks/useAnalytics";
 import { useRecordTransfer, useTransferHistory } from "../../hooks/useTransfers";
 import { buildBranchColors } from "../../utils/branchColors";
@@ -208,10 +209,11 @@ export default function AnalyticsView() {
   const history = useTransferHistory();
   const { mutate: refreshForecasts } = useRefreshForecasts();
 
-  // Save today's forecast snapshot (one row per branch/item/day, so revisits don't pile up rows).
+  // Save the forecast snapshot only after the page's own data has loaded, so it never competes with it.
+  const coreReady = Boolean(procurement.data && allocation.data);
   useEffect(() => {
-    refreshForecasts();
-  }, [refreshForecasts]);
+    if (coreReady) refreshForecasts();
+  }, [coreReady, refreshForecasts]);
 
   const items = useMemo(() => trends.data?.items ?? [], [trends.data]);
   const info = trends.data?.scope;
@@ -582,11 +584,20 @@ export default function AnalyticsView() {
         <header className="ana-group__head">
           <h2 className="ana-group__title" id="ana-dss-title">Decision support</h2>
           <p className="ana-group__text">
-            What to do next: advice on replenishment, procurement and moving stock between branches. It applies fixed rules to your
-            sales history and stock, not machine learning.
+            What to do next: advice on replenishment, procurement and moving stock between branches. The figures come from fixed
+            rules applied to your sales history and stock; AI then turns them into prioritised advice.
           </p>
         </header>
 
+        <AiInsightsPanel
+          key={scope ?? "all"}
+          scope={scope}
+          scopeName={scopeName}
+          enabled={
+            Boolean(procurement.data && allocation.data && anomalies.data) &&
+            !procurement.isFetching && !allocation.isFetching && !anomalies.isFetching
+          }
+        />
         <details className="ana-how">
           <summary>How these numbers are calculated</summary>
           <div className="ana-how__body">

@@ -5,6 +5,7 @@ const { manilaToday, shiftDate } = require('../utils/dates');
 const { getAllBranches, getBranchById } = require('../models/branchModel');
 const { evaluatePace, MIN_BASELINE } = require('../utils/anomaly');
 const analytics = require('../services/analyticsService');
+const { getInsights: loadInsights } = require('../services/aiInsightsService');
 
 
 // Reads ?branchId= (missing or "all" = every active branch). Sends the error response itself.
@@ -186,6 +187,24 @@ async function getDashboard(req, res, next) {
   } catch (err) { next(err); }
 }
 
+// GET /api/analytics/insights?branchId=&force=1
+async function getInsights(req, res, next) {
+  try {
+    const scope = await resolveBranchScope(req, res);
+    if (!scope) return;
+    res.json(await loadInsights(scope.branchId, { force: req.query.force === '1' }));
+  } catch (err) {
+    // AI trouble is not a server fault: the page keeps showing the rule-based advice.
+    if (!err.ai) console.error('Insights failed:', err);
+    return res.json({
+      status: 'unavailable',
+      message: err.ai ? err.message : 'Could not prepare the data for AI right now.',
+      recommendations: [],
+    });
+  }
+}
+
 module.exports = {
-  getTrends, getProcurement, refreshForecasts, getBranchAnomalies, getFoodCosting, getDashboard, getAllocation, getBranchComparison
+  getTrends, getProcurement, refreshForecasts, getBranchAnomalies, getFoodCosting, getDashboard, getAllocation, getBranchComparison,
+  getInsights,
 };
