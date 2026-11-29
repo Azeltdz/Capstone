@@ -69,12 +69,12 @@ function jumpTo(id) {
 // A day before a branch's first sale is null (a gap), not 0, so the line doesn't claim "no sales".
 function buildCompare(itemId, sources) {
   const prepared = sources.map(({ branch, trend }) => {
-    const item = trend.items.find((i) => i.item_id === itemId);
-    return {
-      branch,
-      start: trend.scope.period_start,
-      byDate: new Map((item?.series ?? []).map((s) => [s.date, s.quantity])),
-    };
+    const list = itemId === ALL ? trend.items : trend.items.filter((i) => i.item_id === itemId);
+    const byDate = new Map();
+    for (const item of list) {
+      for (const s of item.series ?? []) byDate.set(s.date, (byDate.get(s.date) ?? 0) + s.quantity);
+    }
+    return { branch, start: trend.scope.period_start, byDate };
   });
   const dates = [...new Set(prepared.flatMap((p) => [...p.byDate.keys()]))].sort();
   if (dates.length === 0) return null;
@@ -125,9 +125,57 @@ function PanelTitle({ icon: Icon, tone = "default", id, children }) {
   );
 }
 
+const ALL = "all";
+
+// Adds every item together so one chart can show the whole menu.
+function buildAllItems(items, info) {
+  if (items.length === 0 || !items[0].series) return null;
+  const days = items[0].series.map((s) => s.date);
+  const series = days.map((date, i) => ({
+    date,
+    quantity: items.reduce((sum, it) => sum + (it.series[i]?.quantity ?? 0), 0),
+  }));
+
+  const byBranch = new Map();
+  for (const it of items) {
+    for (const b of it.branch_series ?? []) {
+      const arr = byBranch.get(b.branch_id) ?? new Array(days.length).fill(0);
+      b.values.forEach((v, i) => { arr[i] += v; });
+      byBranch.set(b.branch_id, arr);
+    }
+  }
+
+  const total = series.reduce((s, d) => s + d.quantity, 0);
+  const avgOf = (list) => list.reduce((s, d) => s + d.quantity, 0) / list.length;
+
+  let trend = "insufficient_data";
+  let percent_change = null;
+  if (series.length >= 4) {
+    const recentN = Math.max(1, Math.round((series.length * 3) / 7));
+    const earlier = series.slice(0, -recentN);
+    const earlierAvg = earlier.length ? avgOf(earlier) : 0;
+    if (earlierAvg > 0) {
+      percent_change = ((avgOf(series.slice(-recentN)) - earlierAvg) / earlierAvg) * 100;
+      const limit = info?.trend_threshold ?? 10;
+      trend = percent_change > limit ? "increasing" : percent_change < -limit ? "decreasing" : "stable";
+    }
+  }
+
+  return {
+    item_id: ALL,
+    item_name: "All items",
+    series,
+    branch_series: [...byBranch].map(([branch_id, values]) => ({ branch_id, values })),
+    moving_average: series.length ? Math.round((total / series.length) * 10) / 10 : 0,
+    trend,
+    percent_change,
+    rank: null,
+  };
+}
+
 export default function AnalyticsView() {
   const [branchId, setBranchId] = useState("all");
-  const [itemId, setItemId] = useState(null);
+  const [itemId, setItemId] = useState(ALL);
   const [selectedDay, setSelectedDay] = useState(null);
   const [compare, setCompare] = useState(false);
   const [showAnomalies, setShowAnomalies] = useState(false);
@@ -167,14 +215,21 @@ export default function AnalyticsView() {
 
   const items = useMemo(() => trends.data?.items ?? [], [trends.data]);
   const info = trends.data?.scope;
-  const selected = items.find((i) => i.item_id === itemId) ?? items[0] ?? null;
+  const allItems = useMemo(() => buildAllItems(items, info), [items, info]);
+  const selected =
+  itemId === ALL
+    ? allItems ?? items[0] ?? null
+    : items.find((i) => i.item_id === itemId) ?? allItems ?? items[0] ?? null;
   const scopeName =
     scope == null ? "All branches" : activeBranches.find((b) => b.branch_id === scope)?.branch_name ?? "";
 
-  const itemOptions = useMemo(
-    () => items.map((m) => ({ value: m.item_id, label: m.item_name, hint: `${m.moving_average}/day` })),
-    [items]
-  );
+  const itemOptions = useMemo(() => {
+    if (items.length === 0) return [];
+    return [
+      { value: ALL, label: "All items", hint: allItems ? `${allItems.moving_average}/day` : "" },
+      ...items.map((m) => ({ value: m.item_id, label: m.item_name, hint: `${m.moving_average}/day` })),
+    ];
+  }, [items, allItems]);
 
   async function handleRecord(t) {
     try {
@@ -808,16 +863,6 @@ export default function AnalyticsView() {
             </PanelTitle>
 
             <div className="ana-tools">
-              {canCompare && (
-                <button
-                  type="button"
-                  className="dash-custom-btn"
-                  aria-pressed={compareOn}
-                  onClick={() => { setCompare((v) => !v); setSelectedDay(null); }}
-                >
-                  <Store size={16} aria-hidden="true" /> Compare branches
-                </button>
-              )}
               <SearchSelect
                 label="Menu item"
                 icon={UtensilsCrossed}
@@ -828,6 +873,16 @@ export default function AnalyticsView() {
                 emptyText="No menu item matches"
                 disabled={items.length === 0}
               />
+              {canCompare && (
+                <button
+                  type="button"
+                  className="dash-custom-btn"
+                  aria-pressed={compareOn}
+                  onClick={() => { setCompare((v) => !v); setSelectedDay(null); }}
+                >
+                  <Store size={16} aria-hidden="true" /> Compare branches
+                </button>
+              )}
             </div>
           </div>
 
@@ -914,8 +969,10 @@ export default function AnalyticsView() {
                 </div>
                 <div className="ana-stat">
                   <span className="ana-stat__label">Demand rank</span>
-                  <span className="ana-stat__value">#{selected.rank}</span>
-                  <span className="ana-stat__sub">of {items.length} items sold</span>
+                  <span className="ana-stat__value">{selected.rank != null ? `#${selected.rank}` : "—"}</span>
+                  <span className="ana-stat__sub">
+                    {selected.rank != null ? `of ${items.length} items sold` : `${items.length} items combined`}
+                  </span>
                 </div>
               </div>
 

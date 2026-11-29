@@ -151,6 +151,11 @@
 
 .ana-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; min-width: 0; }
 
+.ana-tools { flex: 1 1 auto; flex-wrap: nowrap; }
+.ana-tools .ss { flex: 0 1 20rem; min-width: 0; }
+.ana-tools .dash-custom-btn { flex: 0 0 auto; white-space: nowrap; }
+
+
 .ana-legend { display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; margin: 0 0 0.625rem; padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--text-secondary); }
 .ana-legend li { display: inline-flex; align-items: center; gap: 0.375rem; }
 
@@ -425,13 +430,14 @@
 .ana-cover--bad::after { background: #c0392b; }
 
 /* ----- sales pace strip ----- */
-.ana-pace { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.625rem 0.875rem; }
+.ana-pace { display: flex; justify-content: center; text-align: center; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.625rem 0.875rem; }
 .ana-pace__icon { display: grid; flex-shrink: 0; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; background: #e4f6e9; color: #14612f; }
 .ana-pace--flag { border-color: #e8c27a; background: #fffcf5; }
 .ana-pace--flag .ana-pace__icon { background: #fdf3e0; color: #b3600a; }
-.ana-pace__text { display: flex; flex: 1 1 14rem; flex-direction: column; min-width: 0; }
+.ana-pace__text { display: flex; flex: 0 1 auto; flex-direction: column; min-width: 0; }
 .ana-pace__title { font-size: var(--fs-base); font-weight: 700; }
 .ana-pace__sub { font-size: var(--fs-sm); color: var(--text-secondary); }
+
 
 /* =====================================================================
    Shared widgets (second batch): chip colour, soft danger button, stepper
@@ -899,6 +905,10 @@
 } */
 /* tables become cards when the page area is narrow */
 @container ana (max-width: 46rem) {
+
+  .ana-tools { flex-wrap: wrap; }
+  .ana-tools .ss { flex: 1 1 100%; }
+
   .ana-table-wrap { overflow: visible; border: 0; border-radius: 0; }
   .ana-table,
   .ana-table tbody { display: block; min-width: 0; }
