@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict utgu5Zd1PMDa5AkuH1jAJ0adnLfty1ei8iTH0EuJmiplrz112rWi3SDh7sYkvgo
+\restrict 8E2JisUp40NaEVZrcl8ylNeafsArMAGV5qh5F2Vt5ZonspSorTOHPmNPMWoA1Rg
 
 -- Dumped from database version 17.6
 -- Dumped by pg_dump version 18.6
@@ -190,6 +190,42 @@ CREATE SEQUENCE public.ai_forecasts_forecast_id_seq
 --
 
 ALTER SEQUENCE public.ai_forecasts_forecast_id_seq OWNED BY public.ai_forecasts.forecast_id;
+
+
+--
+-- Name: ai_insights; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_insights (
+    insight_id bigint NOT NULL,
+    scope_key text NOT NULL,
+    insight_date date NOT NULL,
+    packet_hash text NOT NULL,
+    model text NOT NULL,
+    response jsonb NOT NULL,
+    prompt_tokens integer,
+    output_tokens integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: ai_insights_insight_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.ai_insights_insight_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: ai_insights_insight_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.ai_insights_insight_id_seq OWNED BY public.ai_insights.insight_id;
 
 
 --
@@ -805,7 +841,7 @@ CREATE TABLE public.users (
     must_change_password boolean DEFAULT false NOT NULL,
     password_changed_at timestamp with time zone,
     temp_password_expires_at timestamp with time zone,
-    CONSTRAINT users_role_check CHECK (((role)::text = ANY ((ARRAY['owner'::character varying, 'cashier'::character varying])::text[])))
+    CONSTRAINT users_role_check CHECK (((role)::text = ANY ((ARRAY['owner'::character varying, 'cashier'::character varying, 'kitchen'::character varying])::text[])))
 );
 
 
@@ -834,6 +870,13 @@ ALTER SEQUENCE public.users_user_id_seq OWNED BY public.users.user_id;
 --
 
 ALTER TABLE ONLY public.ai_forecasts ALTER COLUMN forecast_id SET DEFAULT nextval('public.ai_forecasts_forecast_id_seq'::regclass);
+
+
+--
+-- Name: ai_insights insight_id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_insights ALTER COLUMN insight_id SET DEFAULT nextval('public.ai_insights_insight_id_seq'::regclass);
 
 
 --
@@ -948,6 +991,14 @@ ALTER TABLE ONLY public.ai_forecasts
 
 ALTER TABLE ONLY public.ai_forecasts
     ADD CONSTRAINT ai_forecasts_pkey PRIMARY KEY (forecast_id);
+
+
+--
+-- Name: ai_insights ai_insights_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_insights
+    ADD CONSTRAINT ai_insights_pkey PRIMARY KEY (insight_id);
 
 
 --
@@ -1156,6 +1207,13 @@ ALTER TABLE ONLY public.users
 
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_user_name_key UNIQUE (user_name);
+
+
+--
+-- Name: idx_ai_insights_scope_date; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_ai_insights_scope_date ON public.ai_insights USING btree (scope_key, insight_date, created_at DESC);
 
 
 --
@@ -1566,6 +1624,12 @@ ALTER TABLE ONLY public.users
 ALTER TABLE public.ai_forecasts ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: ai_insights; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ai_insights ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: bill_of_materials; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1695,5 +1759,5 @@ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 -- PostgreSQL database dump complete
 --
 
-\unrestrict utgu5Zd1PMDa5AkuH1jAJ0adnLfty1ei8iTH0EuJmiplrz112rWi3SDh7sYkvgo
+\unrestrict 8E2JisUp40NaEVZrcl8ylNeafsArMAGV5qh5F2Vt5ZonspSorTOHPmNPMWoA1Rg
 

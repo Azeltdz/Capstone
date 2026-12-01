@@ -40,7 +40,7 @@ const demandCache = new Map(); // windowDays -> { at, promise }
 
 function loadDemand(windowDays) {
   const hit = demandCache.get(windowDays);
-  if (hit && Date.now() - hit.at < 60 * 1000) return hit.promise;
+  if (hit && !process.env.VITEST && Date.now() - hit.at < 60 * 1000) return hit.promise;
 
   const promise = (async () => {
     const [sales, firstDays, items, branches] = await Promise.all([

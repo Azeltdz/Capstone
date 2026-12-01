@@ -273,6 +273,14 @@ describe('expenses (4.9)', () => {
 });
 
 describe('tables and users', () => {
+  it('a user may also be kitchen staff, but no other role', async () => {
+    await pool.query(
+      `INSERT INTO users (branch_id, full_name, user_name, password, role) VALUES ($1, 'K', 'k1', 'h', 'kitchen')`,
+      [s.branchA]
+    );
+    await fails(pool.query(`UPDATE users SET role = 'chef' WHERE user_name = 'k1'`), CHECK);
+  });
+
   it('a table is available or occupied, and numbers are unique per branch', async () => {
     await fails(pool.query(`UPDATE tables SET status = 'reserved' WHERE table_id = $1`, [s.tables.A1]), CHECK);
     await fails(pool.query(`INSERT INTO tables (branch_id, table_number) VALUES ($1, 1)`, [s.branchA]), UNIQUE);

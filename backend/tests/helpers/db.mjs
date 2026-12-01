@@ -25,8 +25,8 @@ export async function resetDatabase() {
   // container_sizes is reference data and is kept.
   await pool.query(`
     TRUNCATE inventory_movements, transaction_inventory_deductions, transaction_containers, delivery_details,
-             transaction_items, transactions, expenses, stock_transfers, ai_forecasts, receipt_settings,
-             system_settings, inventory, bill_of_materials, menu_items, ingredients, tables, users, branches
+              transaction_items, transactions, expenses, stock_transfers, ai_forecasts, ai_insights, receipt_settings,
+              system_settings, inventory, bill_of_materials, menu_items, ingredients, tables, users, branches
     RESTART IDENTITY CASCADE`);
   clearUserCache(); // ids restart from 1, so a remembered user from the last test would be wrong
 }
@@ -56,6 +56,8 @@ export async function seed() {
   const owner = await user('owner', 'Olivia Owner', 'owner', null);
   const cashierA = await user('cashier_a', 'Ana Cashier', 'cashier', branchA);
   const cashierB = await user('cashier_b', 'Ben Cashier', 'cashier', branchB);
+  const kitchenA = await user('kitchen_a', 'Karl Kitchen', 'kitchen', branchA);
+  const kitchenB = await user('kitchen_b', 'Kara Kitchen', 'kitchen', branchB);
 
   const ing = (name, unit, cost) =>
     id(`INSERT INTO ingredients (ingredient_name, unit, unit_cost) VALUES ($1, $2, $3) RETURNING ingredient_id`, [name, unit, cost]);
@@ -89,7 +91,7 @@ export async function seed() {
   };
   await pool.query(
     `INSERT INTO inventory_movements (inventory_id, movement_type, quantity_delta, quantity_after, reason)
-     SELECT inventory_id, 'opening', quantity_on_hand, quantity_on_hand, 'seed' FROM inventory`
+      SELECT inventory_id, 'opening', quantity_on_hand, quantity_on_hand, 'seed' FROM inventory`
   );
 
   const tableIds = {};
@@ -106,12 +108,25 @@ export async function seed() {
     owner: tokenFor({ user_id: owner, role: 'owner', branch_id: null }),
     cashierA: tokenFor({ user_id: cashierA, role: 'cashier', branch_id: branchA }),
     cashierB: tokenFor({ user_id: cashierB, role: 'cashier', branch_id: branchB }),
+    kitchenA: tokenFor({ user_id: kitchenA, role: 'kitchen', branch_id: branchA }),
+    kitchenB: tokenFor({ user_id: kitchenB, role: 'kitchen', branch_id: branchB }),
   };
 
   return {
-    branchA, branchB, users: { owner, cashierA, cashierB }, tokens,
+    branchA, branchB, users: { owner, cashierA, cashierB, kitchenA, kitchenB  }, tokens,
     items: { adobo, tea, hidden, sample }, ingredients: { chicken, soy, salt }, inv, tables: tableIds,
   };
+}
+
+// A kitchen account in one branch. Kept out of seed() so the staff tests' user counts stay at 3.
+export async function addKitchen(branchId, name = 'kitchen_a', full = 'Kai Kitchen') {
+  const hash = bcrypt.hashSync(PASSWORD, 4);
+  const { user_id } = await one(
+    `INSERT INTO users (branch_id, full_name, user_name, password, role)
+      VALUES ($1, $2, $3, $4, 'kitchen') RETURNING user_id`,
+    [branchId, full, name, hash]
+  );
+  return { user_id, token: tokenFor({ user_id, role: 'kitchen', branch_id: branchId }) };
 }
 
 // Change stock the way a real stock count would, so the ledger still adds up.
@@ -138,3 +153,20 @@ export const ledgerMismatches = () =>
 
 export const tableStatus = async (tableId) =>
   (await one('SELECT status FROM tables WHERE table_id = $1', [tableId])).status;
+
+// The current Manila clock time as HH:MM, moved by some minutes (negative = earlier).
+export const manilaTime = (offsetMinutes = 0) => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(Date.now() + offsetMinutes * 60000));
+  const get = (type) => parts.find((p) => p.type === type).value;
+  return `${get('hour')}:${get('minute')}`;
+};
+
+// Sets a branch's opening hours (pass null, null for no limit) and clears the remembered users.
+export async function setHours(branchId, opens, closes) {
+  await pool.query('UPDATE branches SET opens_at = $2::time, closes_at = $3::time WHERE branch_id = $1', [
+    branchId, opens, closes,
+  ]);
+  clearUserCache();
+}

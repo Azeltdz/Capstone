@@ -26,3 +26,7 @@ process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-key';
 process.env.SUPABASE_BUCKET = 'test-menu';
 process.env.SUPABASE_PROOF_BUCKET = 'test-proofs';
+
+// The AI is off in every test unless a test file switches it on before the app loads. No test can reach Google.
+process.env.AI_ENABLED = 'false';
+process.env.GEMINI_API_KEY = '';

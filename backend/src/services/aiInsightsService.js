@@ -74,6 +74,7 @@ const present = (r) => ({
 });
 
 async function generate(branchId, scopeKey, today) {
+  if (!config.aiEnabled || !config.geminiApiKey) throw aiError('AI insights are turned off.'); // skip the database work when AI is off
   if ((await countInsightsOn(today)) >= config.aiDailyCap) throw aiError('The daily AI limit was reached. Try again tomorrow.');
   const { packet, refs, simulated, days } = await buildPacket(branchId);
   const hash = crypto.createHash('sha256').update(JSON.stringify(packet)).digest('hex').slice(0, 16);

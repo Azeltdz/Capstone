@@ -8,7 +8,7 @@ const { invalidateUserCache } = requireSrc('middleware/authMiddleware');
 const { requireRole } = requireSrc('middleware/roleMiddleware');
 const SECRET = 'test-secret-not-for-production';
 
-for (const name of ['owner', 'cashier_a', 'cashier_b', 'gone']) resetAccountLimit(name);
+for (const name of ['owner', 'cashier_a', 'cashier_b', 'gone', 'kitchen_a', 'kitchen_b']) resetAccountLimit(name);
 
 let s;
 beforeEach(async () => {
@@ -27,7 +27,7 @@ describe('signing in', () => {
     expect(res.status).toBe(200);
     expect(res.body.user).toEqual({
       user_id: s.users.cashierA, full_name: 'Ana Cashier', user_name: 'cashier_a', role: 'cashier',
-      branch_id: s.branchA, must_change_password: false,
+      branch_id: s.branchA, must_change_password: false, permissions: [],
     });
     expect(typeof res.body.token).toBe('string');
     expect(res.body.user.password).toBeUndefined(); // the hash must never be sent
@@ -37,7 +37,7 @@ describe('signing in', () => {
   it('signs the owner in on the owner page, with no branch', async () => {
     const res = await login('owner', PASSWORD, 'owner');
     expect(res.status).toBe(200);
-    expect(res.body.user).toMatchObject({ role: 'owner', branch_id: null });
+    expect(res.body.user).toMatchObject({ role: 'owner', branch_id: null, permissions: ['*'] });
   });
 
   it('gives a token that lasts 8 hours and carries only id, role and branch', async () => {
@@ -56,6 +56,8 @@ describe('signing in', () => {
       await login('gone', PASSWORD, 'cashier'),              // deactivated account
       await login('cashier_a', PASSWORD, 'owner'),           // cashier on the owner page
       await login('owner', PASSWORD, 'cashier'),             // owner on the cashier page
+      await login('kitchen_a', PASSWORD, 'cashier'),         // kitchen on the cashier page
+      await login('cashier_a', PASSWORD, 'kitchen'),         // cashier on the kitchen page
     ];
     for (const res of failures) {
       expect(res.status).toBe(401);
@@ -98,6 +100,14 @@ describe('signing in', () => {
 });
 
 describe('who am I', () => {
+  it('includes the permission list the screen uses', async () => {
+    const kitchen = await api().get('/api/auth/me').set(auth(s.tokens.kitchenA));
+    expect(kitchen.status).toBe(200);
+    expect(kitchen.body.user.permissions).toContain('inventory:restock');
+    const owner = await api().get('/api/auth/me').set(auth(s.tokens.owner));
+    expect(owner.body.user.permissions).toEqual(['*']);
+  });
+
   it('returns the signed-in user without the password', async () => {
     const res = await api().get('/api/auth/me').set(auth(s.tokens.cashierA));
     expect(res.status).toBe(200);

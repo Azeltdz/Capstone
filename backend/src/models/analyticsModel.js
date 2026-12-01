@@ -6,6 +6,7 @@ const TZ = "Asia/Manila";
 const shared = new Map();
 const lastGood = new Map();
 function share(key, ttlMs, fn, { staleOk = false } = {}) {
+  if (process.env.NODE_ENV === 'test' || process.env.VITEST) return fn(); // no caching under test
   const hit = shared.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
   const promise = fn().then(
