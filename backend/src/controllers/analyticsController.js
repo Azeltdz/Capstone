@@ -13,7 +13,7 @@ async function resolveBranchScope(req, res) {
   const raw = req.query.branchId;
   if (raw === undefined || raw === '' || raw === 'all') return { branchId: null };
   const id = Number(raw);
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isInteger(id) || id <= 0 || id > 2147483647) {
     res.status(400).json({ message: 'branchId must be a positive whole number' });
     return null;
   }
