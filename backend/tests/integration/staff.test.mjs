@@ -7,6 +7,10 @@ import { requireSrc } from '../helpers/native.mjs';
 const { resetAccountLimit } = requireSrc('routes/authRoutes');
 const SECRET = 'test-secret-not-for-production';
 
+// seed() creates 5 accounts: owner, cashier_a, cashier_b, kitchen_a, kitchen_b.
+// Change this one number if the seed ever gains or loses an account.
+const SEEDED_USERS = 5;
+
 let s;
 beforeEach(async () => {
   await resetDatabase();
@@ -45,7 +49,7 @@ describe('Staff is owner-only (section 2.4)', () => {
     ];
     for (const call of calls) expect((await call()).status).toBe(403);
     expect((await api().get('/api/staff')).status).toBe(401);
-    expect(await count('users')).toBe(3);
+    expect(await count('users')).toBe(SEEDED_USERS);
   });
 });
 
@@ -53,7 +57,7 @@ describe('listing staff', () => {
   it('lists every account in id order, with no password', async () => {
     const res = await get(OWNER(), '/api/staff');
     expect(res.status).toBe(200);
-    expect(res.body.map((u) => u.user_name)).toEqual(['owner', 'cashier_a', 'cashier_b']);
+    expect(res.body.map((u) => u.user_name)).toEqual(['owner', 'cashier_a', 'cashier_b', 'kitchen_a', 'kitchen_b']);
     expect(Object.keys(res.body[1]).sort()).toEqual(
       ['branch_id', 'created_at', 'full_name', 'is_active', 'must_change_password', 'role', 'user_id', 'user_name']
     );
@@ -62,7 +66,7 @@ describe('listing staff', () => {
 
   it('filters by branch', async () => {
     const res = await get(OWNER(), `/api/staff?branchId=${s.branchA}`);
-    expect(res.body.map((u) => u.user_name)).toEqual(['cashier_a']);
+    expect(res.body.map((u) => u.user_name)).toEqual(['cashier_a', 'kitchen_a']);
   });
 
   it('shows one account, or 404', async () => {
@@ -106,7 +110,7 @@ describe('creating an account', () => {
     const closed = await post(OWNER(), '/api/staff', newCashier({ branch_id: s.branchB }));
     expect(closed.status).toBe(400);
     expect(msg(closed)).toMatch(/deactivated/);
-    expect(await count('users')).toBe(3);
+    expect(await count('users')).toBe(SEEDED_USERS);
   });
 
   it('refuses a username that is already taken', async () => {
@@ -119,7 +123,7 @@ describe('creating an account', () => {
     for (const bad of [{ full_name: '' }, { user_name: 'ab' }, { password: '12345' }, { role: 'admin' }]) {
       expect((await post(OWNER(), '/api/staff', newCashier(bad))).status).toBe(400);
     }
-    expect(await count('users')).toBe(3);
+    expect(await count('users')).toBe(SEEDED_USERS);
   });
 });
 
@@ -177,7 +181,7 @@ describe('activate and deactivate (R-O6: accounts are never erased)', () => {
     expect(me.status).toBe(401);
     expect(me.body.code).toBe('ACCOUNT_INACTIVE');
     expect((await login('cashier_a', PASSWORD)).status).toBe(401);
-    expect(await count('users')).toBe(3);
+    expect(await count('users')).toBe(SEEDED_USERS);
   });
 
   it('reactivates an account, which can then sign in again', async () => {
@@ -315,13 +319,16 @@ describe('kitchen accounts', () => {
     const closed = await post(OWNER(), '/api/staff', newKitchen({ branch_id: s.branchB }));
     expect(closed.status).toBe(400);
     expect(msg(closed)).toMatch(/deactivated/);
-    expect(await count('users')).toBe(3);
+    expect(await count('users')).toBe(SEEDED_USERS);
   });
 
   it('appears in the staff list with its role', async () => {
     await post(OWNER(), '/api/staff', newKitchen());
     const res = await get(OWNER(), `/api/staff?branchId=${s.branchA}`);
-    expect(res.body.map((u) => [u.user_name, u.role])).toEqual([['cashier_a', 'cashier'], ['new_kitchen', 'kitchen']]);
+    // Branch A already has cashier_a and the seeded kitchen_a; the new account has the highest id, so it comes last.
+    expect(res.body.map((u) => [u.user_name, u.role])).toEqual([
+      ['cashier_a', 'cashier'], ['kitchen_a', 'kitchen'], ['new_kitchen', 'kitchen'],
+    ]);
   });
 
   it('can be renamed and moved to another branch, but never left without a branch', async () => {
@@ -337,8 +344,7 @@ describe('kitchen accounts', () => {
     expect(msg(none)).toMatch(/must be assigned to a branch/);
   });
 
-  // Known gap: updateStaffRules only allows owner and cashier, so the edit form cannot switch an account to kitchen.
-  it.fails('can switch an existing cashier to kitchen from the edit form', async () => {
+  it('can switch an existing cashier to kitchen from the edit form', async () => {
     const res = await put(OWNER(), `/api/staff/${s.users.cashierB}`, { role: 'kitchen' });
     expect(res.status).toBe(200);
     expect(res.body.staff.role).toBe('kitchen');

@@ -39,7 +39,8 @@ export const ensureContainers = () =>
     ON CONFLICT (code) DO UPDATE
       SET label = EXCLUDED.label, price = EXCLUDED.price, is_active = true, sort_order = EXCLUDED.sort_order`);
 
-// A small restaurant: two branches, an owner, a cashier in each, and a few recipes.
+// A small restaurant: two branches, five accounts (an owner, a cashier and a kitchen account in each branch,
+// except the owner), and a few recipes. staff.test.mjs counts these accounts (SEEDED_USERS = 5).
 export async function seed() {
   await ensureContainers();
   const hash = bcrypt.hashSync(PASSWORD, 4); // cheap hash, tests only
@@ -113,13 +114,14 @@ export async function seed() {
   };
 
   return {
-    branchA, branchB, users: { owner, cashierA, cashierB, kitchenA, kitchenB  }, tokens,
+    branchA, branchB, users: { owner, cashierA, cashierB, kitchenA, kitchenB }, tokens,
     items: { adobo, tea, hidden, sample }, ingredients: { chicken, soy, salt }, inv, tables: tableIds,
   };
 }
 
-// A kitchen account in one branch. Kept out of seed() so the staff tests' user counts stay at 3.
-export async function addKitchen(branchId, name = 'kitchen_a', full = 'Kai Kitchen') {
+// An EXTRA kitchen account in one branch, on top of the seeded kitchen_a and kitchen_b.
+// The default username differs from the seeded ones because users.user_name is unique.
+export async function addKitchen(branchId, name = 'kitchen_extra', full = 'Kai Kitchen') {
   const hash = bcrypt.hashSync(PASSWORD, 4);
   const { user_id } = await one(
     `INSERT INTO users (branch_id, full_name, user_name, password, role)
