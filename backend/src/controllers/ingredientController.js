@@ -21,7 +21,10 @@ async function addIngredient(req, res, next) {
   try {
     const ingredient = await createIngredient(req.body);
     res.status(201).json({ message: 'Ingredient created', ingredient });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ message: 'An ingredient with that name already exists.' });
+    next(err);
+  }
 }
 
 async function editIngredient(req, res, next) {
@@ -39,7 +42,10 @@ async function editIngredient(req, res, next) {
 
     const ingredient = await updateIngredient(id, req.body);
     res.json({ message: 'Ingredient updated', ingredient });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (err.code === '23505') return res.status(409).json({ message: 'An ingredient with that name already exists.' });
+    next(err);
+  }
 }
 async function removeIngredient(req, res, next) {
   try {

@@ -1,4 +1,5 @@
-const { body, validationResult } = require('express-validator');
+const { body, param, validationResult } = require('express-validator');
+
 const validate = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
@@ -16,10 +17,16 @@ const updateSettingsRules = [
   validate,
 ];
 
+const branchIdRule = [
+  param('branchId').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid branch id'),
+  validate,
+];
+
 const receiptSettingsRules = [
-  body('business_name').optional().isString().notEmpty(),
+  param('branchId').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid branch id'),
+  body('business_name').optional().isString().trim().notEmpty().withMessage('business_name cannot be empty'),
   body('footer_message').optional().isString(),
   validate,
 ];
 
-module.exports = { updateSettingsRules, receiptSettingsRules };
+module.exports = { updateSettingsRules, receiptSettingsRules, branchIdRule };

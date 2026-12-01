@@ -1,4 +1,4 @@
-const { body, validationResult } = require('express-validator');
+const { body, param, validationResult } = require('express-validator');
 
 const validate = (req, res, next) => {
   const errors = validationResult(req);
@@ -37,15 +37,22 @@ const hoursRules = [
 ];
 
 const createBranchRules = [
-  body('branch_name').notEmpty().withMessage('branch_name is required'),
+  body('branch_name').trim().notEmpty().withMessage('branch_name is required'),
   ...hoursRules,
   validate,
 ];
 
 const updateBranchRules = [
+  param('id').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid branch id'),
+  body('branch_name').optional().trim().notEmpty().withMessage('branch_name cannot be empty'),
   body('is_active').optional().isBoolean(),
   ...hoursRules,
   validate,
 ];
 
-module.exports = { createBranchRules, updateBranchRules };
+const branchIdRule = [
+  param('id').isInt({ min: 1, max: 2147483647 }).withMessage('Invalid branch id'),
+  validate,
+];
+
+module.exports = { createBranchRules, updateBranchRules, branchIdRule };

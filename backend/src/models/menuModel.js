@@ -19,13 +19,13 @@ async function createMenuItem({ item_name, category, selling_price, image_url, i
   return rows[0];
 }
 
-async function findDuplicate(name, category, excludeId = null) {
+async function findDuplicate(name, excludeId = null) {
   const { rows } = await pool.query(
     `SELECT item_id FROM menu_items
-      WHERE LOWER(item_name) = LOWER($1) AND COALESCE(LOWER(category), '') = COALESCE(LOWER($2), '')
-        AND ($3::int IS NULL OR item_id <> $3)
+      WHERE LOWER(item_name) = LOWER($1)
+        AND ($2::int IS NULL OR item_id <> $2)
       LIMIT 1`,
-    [name, category, excludeId]
+    [name, excludeId]
   );
   return rows[0];
 }

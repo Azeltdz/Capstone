@@ -25,8 +25,8 @@ async function addMenuItem(req, res, next) {
   let uploaded = null;
   try {
     const { item_name, category, selling_price } = req.body;
-    if (await findDuplicate(item_name, category || null)) {
-      return res.status(409).json({ message: `"${item_name}" already exists in this category.` });
+    if (await findDuplicate(item_name)) {
+      return res.status(409).json({ message: `"${item_name}" already exists on the menu.` });
     }
     uploaded = req.file ? await uploadMenuImage(req.file) : null;
     const item = await createMenuItem({
@@ -48,9 +48,8 @@ async function editMenuItem(req, res, next) {
     if (!existing) return res.status(404).json({ message: 'Menu item not found' });
 
     const name = req.body.item_name ?? existing.item_name;
-    const category = req.body.category || existing.category;
-    if (await findDuplicate(name, category, Number(id))) {
-      return res.status(409).json({ message: `"${name}" already exists in this category.` });
+    if (await findDuplicate(name, Number(id))) {
+      return res.status(409).json({ message: `"${name}" already exists on the menu.` });
     }
 
     uploaded = req.file ? await uploadMenuImage(req.file) : null;
