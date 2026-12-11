@@ -13,6 +13,7 @@ const NAV_SECTIONS = [
       { to: "/cashier/pos", icon: "pos", label: "POS" },
       { to: "/cashier/tables", icon: "tables", label: "Tables" },
       { to: "/cashier/orders", icon: "orders", label: "Orders" },
+      { to: "/cashier/printer", icon: "printer", label: "Printer" },
     ],
   },
 ];

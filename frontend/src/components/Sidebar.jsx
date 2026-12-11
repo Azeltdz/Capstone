@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { NavLink, matchPath, useLocation } from "react-router-dom";
 import {
   BookOpen, Calculator, ClipboardList, Ellipsis, LayoutDashboard, LogOut, Package, PanelLeftClose, PanelLeftOpen,
-  Receipt, ReceiptText, Settings, Store, TrendingUp, Users, UtensilsCrossed, X, ShoppingBasket,
+  Printer, Receipt, ReceiptText, Settings, Store, TrendingUp, Users, UtensilsCrossed, X, ShoppingBasket,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import ConfirmDialog from "./ConfirmDialog";
@@ -16,6 +16,7 @@ const ICONS = {
   pos: <ReceiptText {...ICON_PROPS} />,
   tables: <UtensilsCrossed {...ICON_PROPS} />,
   orders: <ClipboardList {...ICON_PROPS} />,
+  printer: <Printer {...ICON_PROPS} />,
   // owner
   dashboard: <LayoutDashboard {...ICON_PROPS} />,
   transactions: <Receipt {...ICON_PROPS} />,

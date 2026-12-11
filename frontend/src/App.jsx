@@ -18,6 +18,7 @@ const CashierLayout = lazy(() => import("./pages/cashier/CashierLayout"));
 const POSView = lazy(() => import("./pages/cashier/POSView"));
 const TablesView = lazy(() => import("./pages/cashier/TablesView"));
 const OrdersView = lazy(() => import("./pages/cashier/OrdersView"));
+const PrinterSetupView = lazy(() => import("./pages/cashier/PrinterSetupView"));
 
 const OwnerLayout = lazy(() => import("./pages/owner/OwnerLayout"));
 const DashboardView = lazy(() => import("./pages/owner/DashboardView"));
@@ -76,6 +77,7 @@ export default function App() {
               <Route path="pos" element={<POSView />} />
               <Route path="tables" element={<TablesView />} />
               <Route path="orders" element={<OrdersView />} />
+              <Route path="printer" element={<PrinterSetupView />} />
             </Route>
 
             {/* Kitchen Portal */}
