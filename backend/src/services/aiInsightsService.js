@@ -102,4 +102,4 @@ async function getInsights(branchId, { force = false } = {}) {
   return inflight.get(key);
 }
 
-module.exports = { getInsights };
+module.exports = { getInsights, buildPacket };

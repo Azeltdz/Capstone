@@ -252,6 +252,34 @@ describe('when the AI fails the page keeps working', () => {
     expect(empty.body.message).toMatch(/no usable advice/);
     expect(await count('ai_insights')).toBe(0);
   });
+
+  it('uses the second model when the first is busy', async () => {
+    fetchMock.mockResolvedValueOnce(busy()).mockResolvedValueOnce(reply(answer(pace(s.branchA))));
+    const res = await get();
+    expect(res.body).toMatchObject({ status: 'ok', model: 'test-model-b' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers "unavailable" on a network failure or timeout, and saves nothing', async () => {
+    fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+    const net = await get();
+    expect(net.status).toBe(200);
+    expect(net.body.status).toBe('unavailable');
+
+    fetchMock.mockRejectedValue(Object.assign(new Error('timed out'), { name: 'TimeoutError' }));
+    const slow = await get();
+    expect(slow.body.message).toMatch(/did not respond in time/);
+    expect(await count('ai_insights')).toBe(0);
+  });
+
+  it('retries once on a 503, then succeeds', async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 503, text: async () => 'high demand' })
+      .mockResolvedValueOnce(reply(answer(pace(s.branchA))));
+    const res = await get();
+    expect(res.body.status).toBe('ok');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  }, 10000); // the retry waits 2 seconds
 });
 
 describe('the "simulated data" wording', () => {
@@ -273,3 +301,4 @@ describe('the "simulated data" wording', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
