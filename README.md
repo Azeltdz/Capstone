@@ -6,7 +6,7 @@
 
 A multi-branch web system for taking orders, receiving payments, tracking ingredient stock and reviewing sales, built for Filipee's Bistro.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open-success?style=for-the-badge)](//https://filipeesbistro.com/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open-success?style=for-the-badge)](filipeesbistro.com/)
 
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2020-339933?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -40,7 +40,7 @@ A multi-branch web system for taking orders, receiving payments, tracking ingred
 
 Filipee's Bistro POS unifies sales and inventory data across business branches. Cashiers process dine-in, take-out and delivery orders, and each sale automatically deducts ingredients from the branch stock through a Bill of Materials (BOM). The Owner monitors every branch from one dashboard and receives rule-based recommendations, written up as prioritized advice by Google Gemini, for purchasing and stock transfers.
 
-**Live system:** [//https://filipeesbistro.com/](//https://filipeesbistro.com/)
+**Live system:** [filipeesbistro.com/](filipeesbistro.com/)
 
 ## Key Features
 
